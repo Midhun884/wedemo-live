@@ -2,6 +2,7 @@
 
 import {
   useSyncExternalStore,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react";
@@ -10,6 +11,7 @@ import {
   CircleNotch,
   Pause,
   Play,
+  ScanSmiley,
   Selection,
   Trash,
   WarningCircle,
@@ -46,6 +48,8 @@ interface CameraCardProps {
   roiModel: RoiModel;
   roiDrawing: boolean;
   roisCount: number;
+  faceEnrolling: boolean;
+  onCaptureFace: (nx: number, ny: number) => void;
   onSelectObjectMode: (mode: ObjectMode) => void;
   onSelectFaceMode: (mode: FaceMode) => void;
   onSelectRoiModel: (model: RoiModel) => void;
@@ -176,6 +180,8 @@ export function CameraCard({
   roiModel,
   roiDrawing,
   roisCount,
+  faceEnrolling,
+  onCaptureFace,
   onSelectObjectMode,
   onSelectFaceMode,
   onSelectRoiModel,
@@ -297,6 +303,14 @@ export function CameraCard({
   const healthAlert = healthStatus === "covered" || healthStatus === "moved";
   const showHealthHud =
     activeFeature === "health" && isLive && !paused && overlay === null;
+  const showHeatHud =
+    activeFeature === "heatmap" && isLive && !paused && overlay === null;
+  const faceEnrollActive =
+    activeFeature === "face" &&
+    faceEnrolling &&
+    isLive &&
+    !paused &&
+    overlay === null;
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!roiInteractive) return;
@@ -326,6 +340,16 @@ export function CameraCard({
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
     cancelRoiDraft();
+  };
+
+  const handleStageClick = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (!faceEnrollActive) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    onCaptureFace(
+      (event.clientX - rect.left) / rect.width,
+      (event.clientY - rect.top) / rect.height,
+    );
   };
 
   const showRoiHint =
@@ -438,10 +462,15 @@ export function CameraCard({
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerCancel}
+          onClick={handleStageClick}
           style={roiInteractive ? { touchAction: "none" } : undefined}
           className={`relative w-full overflow-hidden rounded-[10px] bg-[#E9ECE7] ${
             activeFeature === "object" ? "aspect-[4/3]" : "aspect-video"
-          } ${roiInteractive ? "cursor-crosshair select-none" : ""}`}
+          } ${
+            roiInteractive || faceEnrollActive
+              ? "cursor-crosshair select-none"
+              : ""
+          }`}
         >
           <video
             ref={videoRef}
@@ -475,6 +504,38 @@ export function CameraCard({
               <Selection size={13} weight="bold" aria-hidden="true" />
               Drag on the feed to draw a region
             </div>
+          ) : null}
+
+          {faceEnrollActive ? (
+            <div className="pointer-events-none absolute left-3 top-3 z-20 inline-flex items-center gap-2 rounded-[8px] border border-[#F1E0BC] bg-[#FEF8EA]/97 px-3 py-2 text-[12.5px] font-medium leading-none text-[#8A5A12] shadow-[0_2px_6px_rgba(20,28,20,0.08)]">
+              <ScanSmiley size={14} weight="bold" aria-hidden="true" />
+              Click a face in the feed to register
+            </div>
+          ) : null}
+
+          {showHeatHud ? (
+            <>
+              <div className="pointer-events-none absolute left-3 top-3 z-20 inline-flex items-center gap-2 rounded-[8px] border border-[#CDE8BD] bg-[#F3FBEE]/95 px-3 py-2 text-[12.5px] font-medium leading-none text-[#2D5A24] shadow-[0_2px_6px_rgba(20,28,20,0.08)]">
+                <span
+                  aria-hidden="true"
+                  className="h-2 w-2 rounded-full bg-[#67C23A]"
+                />
+                Person heat map
+              </div>
+
+              <div className="pointer-events-none absolute bottom-3 left-3 z-20 inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[8px] bg-[#0B0D14]/70 px-2.5 py-2 font-mono text-[10.5px] uppercase leading-none tracking-[0.08em] text-white/90">
+                <span>Low</span>
+                <span
+                  aria-hidden="true"
+                  className="h-1.5 w-24 rounded-full bg-[linear-gradient(90deg,#2563EB_0%,#22C55E_28%,#FACC15_52%,#F97316_74%,#EF4444_100%)]"
+                />
+                <span>High dwell</span>
+                <span aria-hidden="true" className="text-white/35">
+                  ·
+                </span>
+                <span>People only</span>
+              </div>
+            </>
           ) : null}
 
           {showHealthHud ? (
@@ -514,19 +575,15 @@ export function CameraCard({
                 )}
               </div>
 
-              <div className="pointer-events-none absolute bottom-3 left-3 z-20 inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[8px] bg-[#0B0D14]/70 px-2.5 py-1.5 font-mono text-[11px] leading-none text-white/90">
-                <span>
-                  Edges {health.edgeCount} / {health.baselineEdges || "—"}
-                </span>
-                <span aria-hidden="true" className="text-white/35">
-                  ·
-                </span>
-                <span>Scene Δ {health.difference}</span>
-                <span aria-hidden="true" className="text-white/35">
-                  ·
-                </span>
-                <span>{health.brightness}% bright</span>
-              </div>
+              {health.hasBaseline ? (
+                <div className="pointer-events-none absolute bottom-3 left-3 z-20 inline-flex items-center gap-2 rounded-[8px] bg-[#0B0D14]/70 px-2.5 py-1.5 font-mono text-[11px] leading-none text-white/90">
+                  <span>Score</span>
+                  <span className="font-semibold text-white">
+                    {Math.max(0, Math.min(100, 100 - health.difference))}
+                  </span>
+                  <span className="text-white/50">/ 100</span>
+                </div>
+              ) : null}
             </>
           ) : null}
 

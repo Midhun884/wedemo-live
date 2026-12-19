@@ -1,8 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import {
   ArrowCounterClockwise,
   Check,
+  ScanSmiley,
   X,
 } from "@phosphor-icons/react";
 
@@ -13,6 +15,8 @@ import type {
   EventTone,
   HealthState,
   ModelStatus,
+  PendingFaceRegistration,
+  RegisteredPerson,
   StreamInfo,
 } from "@/hooks/useVisionDemo";
 import type { RoiRect } from "@/lib/detection";
@@ -105,6 +109,30 @@ export function LiveDetectionsCard({
           {ready
             ? "Raw webcam feed, no detections"
             : waitingLabel(activeFeature, cameraMode, modelStatus)}
+        </p>
+      </section>
+    );
+  }
+
+  if (activeFeature === "heatmap") {
+    const ready = isReady(activeFeature, cameraMode, modelStatus, stats);
+    const count = ready ? stats.count : null;
+    const summary = !ready
+      ? waitingLabel(activeFeature, cameraMode, modelStatus)
+      : stats.count === 0
+        ? "No people in frame"
+        : `${stats.count} ${stats.count === 1 ? "person" : "people"} in frame · heat builds with dwell time`;
+
+    return (
+      <section aria-label="Live heat map" className={CARD}>
+        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+          Live heat map
+        </h2>
+        <p className="mt-3.5 text-[36px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
+          {count ?? "—"}
+        </p>
+        <p className="mt-2 text-[13px] leading-[1.45] text-[#6B726B]">
+          {summary}
         </p>
       </section>
     );
@@ -399,6 +427,179 @@ export function RegionsCard({
   );
 }
 
+function RegistrationForm({
+  pending,
+  onCreate,
+  onCancel,
+}: {
+  pending: PendingFaceRegistration;
+  onCreate: (name: string) => void;
+  onCancel: () => void;
+}) {
+  const [name, setName] = useState("");
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (name.trim()) onCreate(name);
+      }}
+      className="mt-3 rounded-[10px] border border-[#DDE2DC] bg-[#F8F9F7] p-3"
+    >
+      <div className="flex items-start gap-3">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={pending.thumbnail}
+          alt="Captured face preview"
+          className="h-14 w-14 shrink-0 rounded-[8px] border border-[#E3E7E1] object-cover"
+        />
+        <div className="min-w-0 flex-1">
+          <label
+            htmlFor="person-name"
+            className="text-[12px] font-medium text-[#5C635C]"
+          >
+            Name this person
+          </label>
+          <input
+            id="person-name"
+            name="person-name"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            maxLength={24}
+            placeholder="Enter name"
+            autoComplete="off"
+            className="mt-1.5 h-9 w-full rounded-[8px] border border-[#DDE2DC] bg-white px-2.5 text-[13px] text-[#1B1F1B] placeholder:text-[#9AA19A] focus:border-[#9BC985] focus:outline-none focus:ring-2 focus:ring-[#6CC63B]/20"
+          />
+        </div>
+      </div>
+
+      <div className="mt-3 flex items-center gap-2">
+        <button
+          type="submit"
+          disabled={!name.trim()}
+          className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[8px] bg-[#1D201D] px-3 text-[12.5px] font-medium text-white transition-colors duration-150 hover:bg-[#2B2F2B] disabled:cursor-default disabled:bg-[#DDE1DC] disabled:text-[#8A918A]"
+        >
+          <Check size={14} weight="bold" aria-hidden="true" />
+          Save person
+        </button>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="inline-flex h-9 items-center rounded-[8px] border border-[#DDE2DC] bg-white px-3 text-[12.5px] font-medium text-[#4A514A] transition-colors duration-150 hover:bg-[#F1F3EF]"
+        >
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export function PeopleCard({
+  registeredPeople,
+  faceEnrolling,
+  pendingRegistration,
+  canRegister,
+  onStartEnrollment,
+  onCancelEnrollment,
+  onSaveName,
+  onCancelPending,
+  onRemovePerson,
+}: {
+  registeredPeople: RegisteredPerson[];
+  faceEnrolling: boolean;
+  pendingRegistration: PendingFaceRegistration | null;
+  canRegister: boolean;
+  onStartEnrollment: () => void;
+  onCancelEnrollment: () => void;
+  onSaveName: (name: string) => void;
+  onCancelPending: () => void;
+  onRemovePerson: (id: string) => void;
+}) {
+  return (
+    <section aria-label="People" className={`${CARD} flex flex-col`}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+          People
+        </h2>
+        <span className="whitespace-nowrap text-[11.5px] text-[#858C85]">
+          {registeredPeople.length} registered
+        </span>
+      </div>
+
+      {registeredPeople.length === 0 ? (
+        <p className="mt-3 text-[13px] leading-[1.55] text-[#6B726B]">
+          No one registered yet. Add a face from the live feed and that person
+          will be marked whenever they are recognised.
+        </p>
+      ) : (
+        <ul className="mt-3 flex flex-col gap-1.5">
+          {registeredPeople.map((person) => (
+            <li
+              key={person.id}
+              className="flex items-center gap-2.5 rounded-[8px] border border-[#E3E7E1] bg-[#F8F9F7] p-1.5 pr-2"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={person.thumbnail}
+                alt=""
+                className="h-9 w-9 shrink-0 rounded-[6px] border border-[#E3E7E1] object-cover"
+              />
+              <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-[#2B302B]">
+                {person.name}
+              </span>
+              <button
+                type="button"
+                onClick={() => onRemovePerson(person.id)}
+                aria-label={`Remove ${person.name}`}
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[#6B726B] transition-colors duration-150 hover:bg-white hover:text-[#1B1F1B]"
+              >
+                <X size={14} weight="bold" aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {pendingRegistration ? (
+        <RegistrationForm
+          key={pendingRegistration.id}
+          pending={pendingRegistration}
+          onCreate={onSaveName}
+          onCancel={onCancelPending}
+        />
+      ) : faceEnrolling ? (
+        <div className="mt-3">
+          <p className="rounded-[8px] border border-[#F1E0BC] bg-[#FEF8EA] px-3 py-2 text-[12.5px] leading-[1.45] text-[#8A5A12]">
+            Click a face in the feed to capture it.
+          </p>
+          <button
+            type="button"
+            onClick={onCancelEnrollment}
+            className="mt-2 inline-flex h-9 w-full items-center justify-center rounded-[8px] border border-[#DDE2DC] bg-white px-3 text-[12.5px] font-medium text-[#4A514A] transition-colors duration-150 hover:bg-[#F1F3EF]"
+          >
+            Cancel registration
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={onStartEnrollment}
+          disabled={!canRegister}
+          className="mt-3 inline-flex h-9 w-full items-center justify-center gap-2 rounded-[8px] bg-[#1D201D] px-3 text-[12.5px] font-medium text-white transition-colors duration-150 hover:bg-[#2B2F2B] disabled:cursor-default disabled:bg-[#DDE1DC] disabled:text-[#8A918A]"
+        >
+          <ScanSmiley size={15} weight="bold" aria-hidden="true" />
+          Register face from feed
+        </button>
+      )}
+
+      <p className="mt-3 text-[12px] leading-relaxed text-[#858C85]">
+        A tracked face is named after three matching frames. Names and face
+        signatures stay in this browser.
+      </p>
+    </section>
+  );
+}
+
 export function FrameCountCard({
   activeFeature,
   activeMode,
@@ -421,6 +622,41 @@ export function FrameCountCard({
   health: HealthState;
 }) {
   const ready = isReady(activeFeature, cameraMode, modelStatus, stats);
+
+  if (activeFeature === "heatmap") {
+    const count = ready ? stats.count : null;
+    const ratio = count && count > 0 ? 1 : 0;
+    return (
+      <section aria-label="People in frame" className={`${CARD} flex flex-col`}>
+        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+          People in frame
+        </h2>
+
+        <p className="mt-4 text-[34px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
+          {count ?? "—"}
+        </p>
+
+        <div
+          className="mt-4 h-2 w-full overflow-hidden rounded-full bg-[#E9ECE7]"
+          role="img"
+          aria-label={`${count ?? 0} people feeding the heat map`}
+        >
+          <div
+            className="h-full origin-left rounded-full bg-[#67C23A] transition-transform duration-300 ease-out"
+            style={{ transform: `scaleX(${ratio})` }}
+          />
+        </div>
+
+        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#6B726B]">
+          {!ready
+            ? waitingLabel(activeFeature, cameraMode, modelStatus)
+            : count
+              ? "Each person centroid adds heat where they stay"
+              : "No people detected yet"}
+        </p>
+      </section>
+    );
+  }
 
   if (activeFeature === "live") {
     const hasStream = ready && streamInfo !== null;
@@ -459,11 +695,11 @@ export function FrameCountCard({
   }
 
   if (activeFeature === "health") {
+    const hasBaseline = health.hasBaseline;
+    const score = hasBaseline
+      ? Math.max(0, Math.min(100, 100 - health.difference))
+      : null;
     const alert = health.status === "covered" || health.status === "moved";
-    const baseline = Math.max(1, health.baselineEdges);
-    const ratio = health.hasBaseline
-      ? Math.max(0, Math.min(1, health.edgeCount / baseline))
-      : 0;
     const barColor =
       health.status === "covered"
         ? "#E5484D"
@@ -471,38 +707,38 @@ export function FrameCountCard({
           ? "#F3B63F"
           : "#67C23A";
     const subtitle =
-      health.status === "calibrating" || !health.hasBaseline
+      !hasBaseline || health.status === "calibrating"
         ? waitingLabel(activeFeature, cameraMode, modelStatus)
-        : `Baseline ${health.baselineEdges} edges · ${health.brightness}% brightness`;
-    const statusLabel =
-      health.status === "covered"
-        ? "Camera covered"
-        : health.status === "moved"
-          ? "Camera moved"
-          : health.status === "calibrating"
-            ? "Calibrating"
-            : "View normal";
+        : health.status === "covered"
+          ? "Score dropped — view blocked or unclear"
+          : health.status === "moved"
+            ? "Score dropped — scene changed"
+            : "Score out of 100";
 
     return (
-      <section aria-label="Edge count" className={`${CARD} flex flex-col`}>
+      <section aria-label="Health score" className={`${CARD} flex flex-col`}>
         <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
-          Edge count
+          Health score
         </h2>
 
         <p className="mt-4 text-[34px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
-          {health.hasBaseline ? health.edgeCount : "—"}
+          {score ?? "—"}
         </p>
 
         <div
           className="mt-4 h-2 w-full overflow-hidden rounded-full bg-[#E9ECE7]"
           role="img"
-          aria-label={`Edge count ${health.edgeCount} against baseline ${health.baselineEdges}`}
+          aria-label={
+            score !== null
+              ? `Health score ${score} out of 100`
+              : "Health score not ready"
+          }
         >
           <div
             className="h-full origin-left rounded-full transition-transform duration-300 ease-out"
             style={{
               backgroundColor: alert ? barColor : "#67C23A",
-              transform: `scaleX(${ratio})`,
+              transform: `scaleX(${score !== null ? score / 100 : 0})`,
             }}
           />
         </div>
@@ -510,11 +746,6 @@ export function FrameCountCard({
         <p className="mt-2.5 text-[13px] leading-[1.45] text-[#6B726B]">
           {subtitle}
         </p>
-        {alert ? (
-          <p className="mt-1 text-[12.5px] font-medium text-[#B42318]">
-            {statusLabel}
-          </p>
-        ) : null}
       </section>
     );
   }
@@ -619,10 +850,12 @@ export function ActiveModeCard({
   activeFeature,
   activeMode,
   roiModel,
+  onResetHeatmap,
 }: {
   activeFeature: FeatureId;
   activeMode: ActiveMode;
   roiModel: RoiModel;
+  onResetHeatmap?: () => void;
 }) {
   let title: string;
   let description: string;
@@ -631,6 +864,10 @@ export function ActiveModeCard({
     title = "Pass-through";
     description =
       "Live Feed shows the unmodified webcam stream, with no detection and no overlays.";
+  } else if (activeFeature === "heatmap") {
+    title = "Person heat map";
+    description =
+      "Every detected person adds heat at their centroid. Staying in one spot builds a bright hotspot; moving leaves a fading trail.";
   } else if (activeFeature === "roi") {
     if (roiModel === "face") {
       title = "Face detection in ROI";
@@ -661,6 +898,29 @@ export function ActiveModeCard({
       <p className="mt-2.5 max-w-[30ch] text-[13px] leading-[1.55] text-[#6B726B]">
         {description}
       </p>
+
+      {activeFeature === "heatmap" ? (
+        <>
+          <div className="mt-4 flex items-center gap-2 text-[11px] text-[#858C85]">
+            <span>Low</span>
+            <span
+              aria-hidden="true"
+              className="h-2 flex-1 rounded-full bg-[linear-gradient(90deg,#2563EB_0%,#22C55E_28%,#FACC15_52%,#F97316_74%,#EF4444_100%)]"
+            />
+            <span>High dwell</span>
+          </div>
+          {onResetHeatmap ? (
+            <button
+              type="button"
+              onClick={onResetHeatmap}
+              className="mt-4 inline-flex h-9 items-center gap-2 self-start rounded-[8px] border border-[#DDE2DC] bg-white px-3 text-[12.5px] font-medium text-[#2A2F2A] transition-colors duration-150 hover:bg-[#F1F3EF]"
+            >
+              <ArrowCounterClockwise size={14} weight="bold" aria-hidden="true" />
+              Reset heat
+            </button>
+          ) : null}
+        </>
+      ) : null}
     </section>
   );
 }
@@ -682,17 +942,17 @@ export function HealthStatusCard({
   } else if (health.status === "covered") {
     title = "Camera covered";
     description =
-      "Edge count collapsed against the baseline. The lens may be covered, blocked or blurred.";
+      "The view no longer matches the baseline. The lens may be covered, blocked or blurred.";
     tone = "text-[#B42318]";
   } else if (health.status === "moved") {
     title = "Camera moved";
     description =
-      "Edge structure and pixel field no longer match the baseline. The camera may have been bumped or turned.";
+      "The view no longer matches the baseline. The camera may have been bumped or turned.";
     tone = "text-[#B42318]";
   } else {
     title = "View normal";
     description =
-      "Edges, brightness and scene structure match the baseline. No cover or movement detected.";
+      "The live view matches the baseline. No cover or movement detected.";
   }
 
   return (
@@ -711,10 +971,11 @@ export function HealthStatusCard({
         {description}
       </p>
 
-      <p className="mt-3 text-[12px] leading-relaxed text-[#858C85]">
-        Scene delta {health.difference} / 100 · edge count {health.edgeCount} vs
-        baseline {health.baselineEdges}
-      </p>
+      {health.hasBaseline ? (
+        <p className="mt-3 text-[12px] leading-relaxed text-[#858C85]">
+          Score {Math.max(0, Math.min(100, 100 - health.difference))} / 100
+        </p>
+      ) : null}
 
       <button
         type="button"
@@ -754,8 +1015,17 @@ export function ModelEngineCard({
     ];
   } else if (activeFeature === "health") {
     rows = [
-      "Edge count + scene delta",
+      "View comparison heuristics",
       "Heuristic analysis",
+      "Runs locally in this browser",
+    ];
+  } else if (activeFeature === "heatmap") {
+    const statusRow =
+      latency !== null ? `${latency} ms latency` : "Measuring latency…";
+    rows = [
+      "On-device detection",
+      statusRow,
+      "Dwell heat accumulation",
       "Runs locally in this browser",
     ];
   } else {

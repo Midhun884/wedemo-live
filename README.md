@@ -62,27 +62,44 @@ A lightweight tamper check for the camera itself, using an 80×45 luminance anal
 - **Moved** — while the frame still has detail, edges and pixel field no longer match the baseline, which indicates the camera was bumped, turned or repositioned. The feed shows **Camera moved — scene changed** and a red event is logged.
 - Alerts require three consecutive samples (about 0.75 s) and clear after two normal samples (about 0.5 s), which filters single-frame noise.
 - The health state is always drawn **inside the camera feed**: a green `Camera normal` badge, an amber `Calibrating camera…` badge, or a red `Camera covered — view blocked` / `Camera moved — scene changed` banner. Alert states also tint and frame the whole feed in red.
-- A compact HUD in the bottom-left of the feed shows `Edges current / baseline · Scene Δ · brightness` while Camera Health is active.
+- A compact HUD in the bottom-left of the feed shows the live `Score N / 100` while Camera Health is active.
 - **Reset baseline** in the Camera health card captures the current frame as the new reference after you physically reposition a camera.
 
-The Edge count card shows the live edge count against baseline, brightness and the current status. It works even if the CDN detection files are unavailable.
+The Health score card shows a 0–100 score derived from the scene-change delta and turns amber or red during alerts. It works even if the CDN detection files are unavailable.
 
 ### Face Detection
 
 A sub-menu at the top of the feed switches between four modes:
 
-- **Detect** — draws a blue box, six red landmark dots (with no connecting lines), and a blue `Face` label on every face.
+- **Detect** — draws a blue box, six red landmark dots (with no connecting lines), and a label on every face: `Face · ID 04` until that track is named, or `Meera · ID 04` once it has been linked to a registered person.
 - **Blur** — blurs every detected face for privacy, with no boxes or labels.
 - **Pixelate** — pixelates every detected face, with no boxes or labels.
-- **Count** — draws a blue box on every detected face with a running number (`1`, `2`, `3`…) on each box, ordered left to right.
+- **Count** — draws a blue box on every face with its track ID as the box number; a named track shows the person's name instead.
+
+#### Register a face from the feed
+
+The **People** card sits in the right column, under Recent events, whenever Face Detection is active.
+
+1. Choose **Register face from feed**. If another face mode is active the page switches to Detect so the boxes are visible.
+2. Click the face you want in the live feed. A yellow hint above the feed says `Click a face in the feed to register`.
+3. A small form appears in the People card with a cropped preview. Enter a name and choose **Save person** (up to 24 characters; saving the same name again updates that person's face).
+4. From then on, face tracks are compared with registered people a few times per second. When the **same track ID matches the same person three times**, the whole track ID is bound to that name and every later box for that track shows the name instead of `Face`.
+
+Details:
+
+- Registering is done from the stream itself; the thumbnail and face signature are stored only in this browser (`localStorage`) and survive a reload. Remove a person with the `×` button in the People list.
+- A face signature is built in code, with no extra model: the crop is squared and rotated upright using the eye line, sampled to 64×64, then reduced to a normalised 16×16 luminance map plus a coarse 4×4 colour layout. Matching uses cosine similarity with a 0.72 threshold.
+- Recognition runs during Face Detection (Detect, Blur, Pixelate and Count) and with the Face option in ROI Detection. Unknown faces still get stable track IDs.
+- Track IDs and name bindings restart when you switch section or mode, pause/resume, or clear regions. Registered people remain.
+- Recognition events appear in Recent events as `Meera recognized · ID 04`; registration and removal log `Face registered: Meera` / `Person removed: Meera`.
 
 ### Dashboard cards
 
-- **Live detections / Live stream / Camera health** — count and breakdown for detection sections, a stream summary for Live Feed, or the current Normal / Covered / Moved state for Camera Health.
-- **Recent events** — a live log of detections, tracked IDs, ROI changes, cover/movement alerts, feature switches, mode changes, and pause/resume actions.
-- **Stream quality / Edge count / People count / Face count** — adapts to the active section. For Live Feed it shows the real camera resolution (for example `720p`); for Camera Health it shows the live edge count against baseline.
-- **Active mode / Camera health** — describes the selected feed mode in plain language, or the camera-health state with a Reset baseline action.
-- **Classes** (Object Detection) and **Regions** (ROI Detection) — contextual cards in the right column under Recent events.
+- **Live detections / Live stream / Camera health / Live heat map** — count and breakdown for detection sections, a stream summary for Live Feed, the current Normal / Covered / Moved state for Camera Health, or the number of people feeding the heat map.
+- **Recent events** — a live log of detections, tracked IDs, face registration/recognition, ROI changes, heat resets, cover/movement alerts, feature switches, mode changes, and pause/resume actions.
+- **Stream quality / Health score / People count / Face count / People in frame** — adapts to the active section. For Live Feed it shows the real camera resolution (for example `720p`); for Camera Health it shows a 0–100 health score; for Heat Map it counts people feeding the overlay.
+- **Active mode / Camera health** — describes the selected feed mode in plain language, or the camera-health state with a Reset baseline action. Heat Map also shows the ramp legend and a Reset heat action.
+- **Classes** (Object Detection), **Regions** (ROI Detection) and **People** (Face Detection) — contextual cards in the right column under Recent events.
 - **Processing** — local processing summary, measured latency, stable ID tracking row for object sections, and heuristic analysis row for Camera Health.
 - **Local processing** — Pause / Resume feed, local frame rate, and Collapse sidebar.
 
@@ -164,15 +181,17 @@ src/
     page.tsx             renders the client demo shell
   components/
     JeztDemo.tsx         app shell, top bar, responsive sidebar drawer, popovers
-    AppSidebar.tsx       logo, Live Feed / Object / Face / ROI / Camera Health, Later list, processing card
-    CameraCard.tsx       live header, feed-mode tabs, ROI toolbar + pointer drawing, health alert banner
-    InsightCards.tsx     detections, events, classes, regions, counts, health, active mode, processing card
+    AppSidebar.tsx       logo, Live Feed / Object / Face / ROI / Camera Health / Heat Map, Later list, processing card
+    CameraCard.tsx       live header, feed-mode tabs, ROI toolbar, face-register click target, health + heat HUDs
+    InsightCards.tsx     detections, events, classes, regions, people, counts, health, heat, active mode, processing
   hooks/
-    useVisionDemo.ts     camera lifecycle, detection, class filter, modes, ROI filtering, tracker, health loop
+    useVisionDemo.ts     camera, detection, classes, modes, ROI, tracking, face registration/recognition, health, heat
   lib/
-    detection.ts         canvas overlays, numbered count boxes, blur / pixelate / empty, ROI + ID labels
+    detection.ts         canvas overlays, count boxes, blur / pixelate / empty, ROI + named face labels
     tracker.ts           motion tracker (two-stage association, Hungarian assignment, miss buffer)
+    faceSignature.ts     upright 64x64 face crop, luminance + colour descriptor and cosine similarity
     health.ts            edge count, brightness, scene delta and cover/move heuristics
+    heatmap.ts           96x64 person-centroid heat grid, dwell accumulation, cooling and thermal overlay
     features.ts          live features, sub-menu modes, ROI detection types, class list, planned capabilities
 public/
   .nojekyll              keeps GitHub Pages from processing the export

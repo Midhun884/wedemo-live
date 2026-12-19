@@ -29,6 +29,8 @@ export interface SceneSnapshot {
   sourceWidth: number;
   sourceHeight: number;
   mirrored: boolean;
+  /** Optional names assigned to face track IDs after recognition. */
+  trackNames?: Record<number, string>;
 }
 
 const BOX_GREEN = "#6BC63B";
@@ -40,6 +42,8 @@ const LABEL_RADIUS = 5;
 const FACE_BOX_BLUE = "#3B82F6";
 const FACE_LABEL_BG = "rgba(228, 240, 255, 0.97)";
 const FACE_LABEL_TEXT = "#1D5FBF";
+const KNOWN_LABEL_BG = "rgba(29, 78, 216, 0.97)";
+const KNOWN_LABEL_TEXT = "#FFFFFF";
 const FACE_POINT_RED = "#EF4444";
 
 let cachedFontFamily: string | null = null;
@@ -123,17 +127,41 @@ export function detectionCenterInDisplay(
   sourceHeight: number,
   mirrored: boolean,
 ): { x: number; y: number } {
-  if (canvasWidth <= 0 || canvasHeight <= 0 || sourceWidth <= 0 || sourceHeight <= 0) {
-    return { x: 0.5, y: 0.5 };
+  const rect = detectionRectInDisplay(
+    bbox,
+    canvasWidth,
+    canvasHeight,
+    sourceWidth,
+    sourceHeight,
+    mirrored,
+  );
+  return { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
+}
+
+/** Map a detection to a normalized (0..1) rectangle on the displayed feed. */
+export function detectionRectInDisplay(
+  bbox: BoundingBox,
+  canvasWidth: number,
+  canvasHeight: number,
+  sourceWidth: number,
+  sourceHeight: number,
+  mirrored: boolean,
+): { x: number; y: number; w: number; h: number } {
+  if (
+    canvasWidth <= 0 ||
+    canvasHeight <= 0 ||
+    sourceWidth <= 0 ||
+    sourceHeight <= 0
+  ) {
+    return { x: 0, y: 0, w: 1, h: 1 };
   }
   const map = getCoverMap(canvasWidth, canvasHeight, sourceWidth, sourceHeight);
-  const centerX =
-    map.offsetX + (bbox.originX + bbox.width / 2) * map.scale;
-  const centerY =
-    map.offsetY + (bbox.originY + bbox.height / 2) * map.scale;
+  const rect = mapBox(bbox, canvasWidth, map, mirrored);
   return {
-    x: (mirrored ? canvasWidth - centerX : centerX) / canvasWidth,
-    y: centerY / canvasHeight,
+    x: rect.x / canvasWidth,
+    y: rect.y / canvasHeight,
+    w: rect.width / canvasWidth,
+    h: rect.height / canvasHeight,
   };
 }
 
@@ -182,7 +210,7 @@ function drawLabel(
   anchorY: number,
   canvasWidth: number,
   canvasHeight: number,
-  palette: "green" | "blue" = "green",
+  palette: "green" | "blue" | "navy" = "green",
 ) {
   // Shrink labels slightly on phone-sized feeds so dense scenes stay readable.
   const compact = canvasWidth < 520;
@@ -206,10 +234,20 @@ function drawLabel(
       : Math.max(6, Math.min(anchorY + offset, canvasHeight - height - 6));
 
   roundedRectPath(context, x, y, pillWidth, height, LABEL_RADIUS);
-  context.fillStyle = palette === "blue" ? FACE_LABEL_BG : LABEL_BG;
+  context.fillStyle =
+    palette === "navy"
+      ? KNOWN_LABEL_BG
+      : palette === "blue"
+        ? FACE_LABEL_BG
+        : LABEL_BG;
   context.fill();
 
-  context.fillStyle = palette === "blue" ? FACE_LABEL_TEXT : LABEL_TEXT;
+  context.fillStyle =
+    palette === "navy"
+      ? KNOWN_LABEL_TEXT
+      : palette === "blue"
+        ? FACE_LABEL_TEXT
+        : LABEL_TEXT;
   context.textBaseline = "middle";
   context.font = labelFont(fontPx);
   context.fillText(text, x + padX, y + height / 2 + 0.5);
@@ -303,10 +341,21 @@ function drawFaceOverlay(
             scene.mirrored,
           ),
         );
+      const trackId = (detection as TrackedDetection).trackId;
+      const name = trackId !== undefined ? scene.trackNames?.[trackId] : undefined;
+      const label =
+        name && trackId !== undefined
+          ? `${name} · ID ${formatTrackId(trackId)}`
+          : trackId !== undefined
+            ? `Face · ID ${formatTrackId(trackId)}`
+            : "Face";
+      const palette: "blue" | "navy" = name ? "navy" : "blue";
       return [
         {
           rect: mapBox(bbox, canvasWidth, map, scene.mirrored),
           points,
+          label,
+          palette,
         },
       ];
     });
@@ -353,17 +402,18 @@ function drawFaceOverlay(
     if (face.rect.width < 4 || face.rect.height < 4) continue;
     drawLabel(
       context,
-      "Face",
+      face.label,
       face.rect.x,
       face.rect.y,
       canvasWidth,
       canvasHeight,
-      "blue",
+      face.palette,
     );
   }
 }
 
-// Count mode: one box per face, numbered left to right in the displayed feed.
+// Count mode: one box per face, labelled with its track ID (or the name once
+// that track has been matched to a registered person).
 function drawNumberedFaceOverlay(
   context: CanvasRenderingContext2D,
   canvasWidth: number,
@@ -376,29 +426,47 @@ function drawNumberedFaceOverlay(
     .flatMap((detection) => {
       const bbox = detection.boundingBox;
       if (!bbox) return [];
-      return [mapBox(bbox, canvasWidth, map, scene.mirrored)];
+      const trackId = (detection as TrackedDetection).trackId;
+      const name = trackId !== undefined ? scene.trackNames?.[trackId] : undefined;
+      return [
+        {
+          rect: mapBox(bbox, canvasWidth, map, scene.mirrored),
+          trackId,
+          name,
+        },
+      ];
     })
-    .filter((rect) => rect.width >= 4 && rect.height >= 4)
-    .sort((a, b) => a.x - b.x || a.y - b.y);
+    .filter((face) => face.rect.width >= 4 && face.rect.height >= 4)
+    .sort((a, b) => a.rect.x - b.rect.x || a.rect.y - b.rect.y);
 
-  for (const rect of mapped) {
-    roundedRectPath(context, rect.x, rect.y, rect.width, rect.height, 12);
+  for (const face of mapped) {
+    roundedRectPath(
+      context,
+      face.rect.x,
+      face.rect.y,
+      face.rect.width,
+      face.rect.height,
+      12,
+    );
     context.strokeStyle = FACE_BOX_BLUE;
     context.lineWidth = 2;
     context.lineJoin = "round";
     context.stroke();
   }
 
-  // Numbers are painted after every box so no stroke can cross a label.
-  mapped.forEach((rect, index) => {
+  // Labels are painted after every box so no stroke can cross a label.
+  mapped.forEach((face, index) => {
+    const label =
+      face.name ??
+      (face.trackId !== undefined ? String(face.trackId) : String(index + 1));
     drawLabel(
       context,
-      String(index + 1),
-      rect.x,
-      rect.y,
+      label,
+      face.rect.x,
+      face.rect.y,
       canvasWidth,
       canvasHeight,
-      "blue",
+      face.name ? "navy" : "blue",
     );
   });
 }

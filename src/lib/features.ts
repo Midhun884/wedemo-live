@@ -1,4 +1,10 @@
-export type FeatureId = "live" | "object" | "face" | "roi" | "health";
+export type FeatureId =
+  | "live"
+  | "object"
+  | "face"
+  | "roi"
+  | "health"
+  | "heatmap";
 export type ModelId = "object" | "face";
 export type DetectionKind = "object" | "face";
 export type RoiModel = "object" | "face";
@@ -38,6 +44,11 @@ export const FEATURES: readonly FeatureMeta[] = [
     id: "health",
     name: "Camera Health",
     detectionLabel: "Camera Health",
+  },
+  {
+    id: "heatmap",
+    name: "Heat Map",
+    detectionLabel: "Heat Map",
   },
 ] as const;
 
@@ -184,7 +195,6 @@ export const PLANNED_FEATURES: readonly PlannedFeature[] = [
   { name: "Intrusion", icon: "shield" },
   { name: "Missing Object", icon: "package" },
   { name: "Visitor Count", icon: "visitors" },
-  { name: "Heat Maps", icon: "waveform" },
   { name: "Head Count", icon: "usersFour" },
   { name: "Staff Missing from Designated Area", icon: "userMinus" },
   { name: "Attendance", icon: "calendar" },
@@ -213,6 +223,10 @@ export function kindForFeature(
   if (id === "live" || id === "health") return null;
   if (id === "roi") return roiModel === "face" ? "face" : "object";
   return id === "face" ? "face" : "object";
+}
+
+export function isHeatmapFeature(id: FeatureId): id is "heatmap" {
+  return id === "heatmap";
 }
 
 export function roiModelMeta(model: RoiModel): RoiModelMeta {

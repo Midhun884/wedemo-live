@@ -10,12 +10,18 @@ import {
 
 import {
   detectionCenterInDisplay,
+  detectionRectInDisplay,
   drawScene,
   formatLabel,
   type RoiOverlay,
   type RoiRect,
   type SceneSnapshot,
 } from "@/lib/detection";
+import {
+  captureFaceSignature,
+  computeFaceDescriptor,
+  cosineSimilarity,
+} from "@/lib/faceSignature";
 import {
   ALL_CLASS_LABELS,
   kindForFeature,
@@ -36,6 +42,12 @@ import {
   type HealthFrame,
   type HealthRawStatus,
 } from "@/lib/health";
+import {
+  addPersonCentroidHeat,
+  createHeatGrid,
+  decayHeat,
+  paintHeatmapOverlay,
+} from "@/lib/heatmap";
 import {
   BotSortTracker,
   formatTrackId,
@@ -60,6 +72,11 @@ const MIN_ROI_SIZE = 0.03;
 const HEALTH_INTERVAL_MS = 250;
 const HEALTH_ALERT_SUSTAIN = 3;
 const HEALTH_RECOVER_SAMPLES = 2;
+
+const REGISTERED_PEOPLE_KEY = "jezt-registered-people-v1";
+const FACE_RECOGNITION_INTERVAL_MS = 160;
+const FACE_MATCH_HITS_REQUIRED = 3;
+const FACE_MATCH_THRESHOLD = 0.72;
 
 export type CameraMode = "requesting" | "live" | "error";
 export type ModelStatus = "loading" | "ready" | "error";
@@ -89,6 +106,25 @@ export interface DemoEvent {
 export interface StreamInfo {
   width: number;
   height: number;
+}
+
+export interface RegisteredPerson {
+  id: string;
+  name: string;
+  descriptor: number[];
+  thumbnail: string;
+}
+
+export interface PendingFaceRegistration {
+  id: number;
+  descriptor: number[];
+  thumbnail: string;
+}
+
+export interface LatestFace {
+  trackId: number;
+  detection: TrackedDetection;
+  rect: { x: number; y: number; w: number; h: number };
 }
 
 export type HealthStatus = "calibrating" | HealthRawStatus;
@@ -227,6 +263,17 @@ export interface VisionDemoController {
 
   health: HealthState;
   resetHealthBaseline: () => void;
+  resetHeatmap: () => void;
+
+  registeredPeople: RegisteredPerson[];
+  faceEnrolling: boolean;
+  pendingRegistration: PendingFaceRegistration | null;
+  startFaceEnrollment: () => void;
+  cancelFaceEnrollment: () => void;
+  captureFaceAt: (nx: number, ny: number) => void;
+  savePendingPerson: (name: string) => void;
+  cancelPendingRegistration: () => void;
+  removeRegisteredPerson: (id: string) => void;
 
   stageRef: React.RefObject<HTMLDivElement | null>;
   videoRef: React.RefObject<HTMLVideoElement | null>;
@@ -260,6 +307,12 @@ export function useVisionDemo(): VisionDemoController {
   const [enabledClasses, setEnabledClasses] = useState<string[]>([
     ...ALL_CLASS_LABELS,
   ]);
+  const [registeredPeople, setRegisteredPeople] = useState<RegisteredPerson[]>(
+    [],
+  );
+  const [faceEnrolling, setFaceEnrollingState] = useState(false);
+  const [pendingRegistration, setPendingRegistration] =
+    useState<PendingFaceRegistration | null>(null);
 
   const [cameraMode, setCameraMode] = useState<CameraMode>("requesting");
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -305,6 +358,18 @@ export function useVisionDemo(): VisionDemoController {
   const fpsResetRef = useRef(false);
   const streamInfoRef = useRef<StreamInfo | null>(null);
   const objectTrackerRef = useRef<BotSortTracker | null>(null);
+  const faceTrackerRef = useRef<BotSortTracker | null>(null);
+
+  const registeredPeopleRef = useRef<RegisteredPerson[]>([]);
+  const faceEnrollingRef = useRef(false);
+  const pendingRegIdRef = useRef(0);
+  const personIdRef = useRef(0);
+  const faceIdentityRef = useRef<Map<number, string>>(new Map());
+  const faceMatchHitsRef = useRef<Map<string, number>>(new Map());
+  const lastFaceEvalRef = useRef<Map<number, number>>(new Map());
+  const latestFacesRef = useRef<LatestFace[]>([]);
+  const heatGridRef = useRef<Float32Array>(createHeatGrid());
+  const heatTimeRef = useRef(0);
 
   const streamRef = useRef<MediaStream | null>(null);
   const cameraAttemptRef = useRef(0);
@@ -340,15 +405,26 @@ export function useVisionDemo(): VisionDemoController {
     [],
   );
 
+  const clearFaceTracking = useCallback(() => {
+    faceTrackerRef.current?.reset();
+    faceIdentityRef.current.clear();
+    faceMatchHitsRef.current.clear();
+    lastFaceEvalRef.current.clear();
+    latestFacesRef.current = [];
+  }, []);
+
   const resetVisualState = useCallback(() => {
     eventCooldownRef.current.clear();
     statsFeatureRef.current = null;
     lastSceneRef.current = null;
     fpsResetRef.current = true;
     objectTrackerRef.current?.reset();
+    clearFaceTracking();
+    heatGridRef.current.fill(0);
+    heatTimeRef.current = 0;
     paintRef.current();
     setStats(EMPTY_STATS);
-  }, []);
+  }, [clearFaceTracking]);
 
   const stopStream = useCallback(() => {
     const stream = streamRef.current;
@@ -374,9 +450,12 @@ export function useVisionDemo(): VisionDemoController {
     lastSceneRef.current = null;
     statsFeatureRef.current = null;
     objectTrackerRef.current?.reset();
+    clearFaceTracking();
+    heatGridRef.current.fill(0);
+    heatTimeRef.current = 0;
     paintRef.current();
     setStats(EMPTY_STATS);
-  }, []);
+  }, [clearFaceTracking]);
 
   const enableCamera = useCallback(() => {
     const attempt = ++cameraAttemptRef.current;
@@ -491,6 +570,7 @@ export function useVisionDemo(): VisionDemoController {
       } else {
         fpsResetRef.current = true;
         objectTrackerRef.current?.reset();
+        clearFaceTracking();
         void video.play().catch(() => undefined);
       }
     }
@@ -498,7 +578,7 @@ export function useVisionDemo(): VisionDemoController {
     pushEvents([
       { tone: next ? "amber" : "green", text: next ? "Feed paused" : "Feed resumed" },
     ]);
-  }, [pushEvents]);
+  }, [clearFaceTracking, pushEvents]);
 
   const setMirrorCamera = useCallback((value: boolean) => {
     mirrorCameraRef.current = value;
@@ -525,6 +605,12 @@ export function useVisionDemo(): VisionDemoController {
         roiDraftStartRef.current = null;
       }
 
+      if (feature !== "face") {
+        faceEnrollingRef.current = false;
+        setFaceEnrollingState(false);
+        setPendingRegistration(null);
+      }
+
       if (feature === "health") {
         healthPendingBaselineRef.current = true;
         healthCandidateRef.current = null;
@@ -539,9 +625,11 @@ export function useVisionDemo(): VisionDemoController {
             ? "ROI Detection enabled"
             : feature === "health"
               ? "Camera Health enabled"
-              : feature === "face"
-                ? "Face Detection enabled"
-                : "Object Detection enabled";
+              : feature === "heatmap"
+                ? "Heat Map enabled"
+                : feature === "face"
+                  ? "Face Detection enabled"
+                  : "Object Detection enabled";
       pushEvents([{ tone: "amber", text }]);
     },
     [pushEvents, resetVisualState],
@@ -691,12 +779,13 @@ export function useVisionDemo(): VisionDemoController {
     roiDraftStartRef.current = null;
     nextRoiIdRef.current = 1;
     objectTrackerRef.current?.reset();
+    clearFaceTracking();
     eventCooldownRef.current.clear();
     statsFeatureRef.current = null;
     paintRef.current();
     setStats(EMPTY_STATS);
     pushEvents([{ tone: "amber", text: "All ROIs cleared" }]);
-  }, [pushEvents]);
+  }, [clearFaceTracking, pushEvents]);
 
   const resetHealthBaseline = useCallback(() => {
     healthPendingBaselineRef.current = true;
@@ -704,6 +793,236 @@ export function useVisionDemo(): VisionDemoController {
     healthRef.current = EMPTY_HEALTH;
     setHealth(EMPTY_HEALTH);
   }, []);
+
+  const resetHeatmap = useCallback(() => {
+    heatGridRef.current.fill(0);
+    heatTimeRef.current = 0;
+    paintRef.current();
+    pushEvents([{ tone: "amber", text: "Heat map cleared" }]);
+  }, [pushEvents]);
+
+  const persistPeople = useCallback((people: RegisteredPerson[]) => {
+    try {
+      window.localStorage.setItem(REGISTERED_PEOPLE_KEY, JSON.stringify(people));
+    } catch {
+      // Storage can be unavailable in private modes; registration still works
+      // for this session.
+    }
+  }, []);
+
+  // Load people registered in this browser, deferred so hydration stays clean.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        const raw = window.localStorage.getItem(REGISTERED_PEOPLE_KEY);
+        if (!raw) return;
+        const parsed: unknown = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return;
+        const loaded: RegisteredPerson[] = [];
+        for (const item of parsed) {
+          if (!item || typeof item !== "object") continue;
+          const record = item as Partial<RegisteredPerson>;
+          if (
+            typeof record.id !== "string" ||
+            typeof record.name !== "string" ||
+            typeof record.thumbnail !== "string" ||
+            !Array.isArray(record.descriptor)
+          ) {
+            continue;
+          }
+          if (
+            !record.descriptor.every(
+              (value) => typeof value === "number" && Number.isFinite(value),
+            )
+          ) {
+            continue;
+          }
+          loaded.push({
+            id: record.id,
+            name: record.name,
+            descriptor: record.descriptor,
+            thumbnail: record.thumbnail,
+          });
+        }
+        if (loaded.length > 0) {
+          registeredPeopleRef.current = loaded;
+          setRegisteredPeople(loaded);
+        }
+      } catch {
+        // Ignore malformed or unavailable storage; the demo still works.
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const startFaceEnrollment = useCallback(() => {
+    if (activeFeatureRef.current !== "face") return;
+
+    setPendingRegistration(null);
+    if (faceModeRef.current !== "detect") {
+      faceModeRef.current = "detect";
+      setFaceModeState("detect");
+      resetVisualState();
+    }
+
+    faceEnrollingRef.current = true;
+    setFaceEnrollingState(true);
+    pushEvents([{ tone: "amber", text: "Registration mode — click a face" }]);
+  }, [pushEvents, resetVisualState]);
+
+  const cancelFaceEnrollment = useCallback(() => {
+    faceEnrollingRef.current = false;
+    setFaceEnrollingState(false);
+  }, []);
+
+  const captureFaceAt = useCallback(
+    (nx: number, ny: number) => {
+      if (!faceEnrollingRef.current || activeFeatureRef.current !== "face") {
+        return;
+      }
+
+      const faces = latestFacesRef.current;
+      if (faces.length === 0) {
+        pushEvents([{ tone: "amber", text: "No face in frame — try again" }]);
+        return;
+      }
+
+      let chosen = faces.find(
+        (face) =>
+          nx >= face.rect.x &&
+          nx <= face.rect.x + face.rect.w &&
+          ny >= face.rect.y &&
+          ny <= face.rect.y + face.rect.h,
+      );
+
+      if (!chosen) {
+        let bestDistance = Number.POSITIVE_INFINITY;
+        for (const face of faces) {
+          const dx = Math.max(
+            face.rect.x - nx,
+            0,
+            nx - (face.rect.x + face.rect.w),
+          );
+          const dy = Math.max(
+            face.rect.y - ny,
+            0,
+            ny - (face.rect.y + face.rect.h),
+          );
+          const distance = Math.hypot(dx, dy);
+          if (distance < bestDistance) {
+            bestDistance = distance;
+            chosen = face;
+          }
+        }
+        if (bestDistance > 0.08) chosen = undefined;
+      }
+
+      if (!chosen) {
+        pushEvents([
+          { tone: "amber", text: "Click directly on a face to register" },
+        ]);
+        return;
+      }
+
+      const video = videoRef.current;
+      const bbox = chosen.detection.boundingBox;
+      if (!video || !bbox) return;
+
+      const signature = captureFaceSignature(
+        video,
+        bbox,
+        chosen.detection.keypoints,
+      );
+      if (!signature) {
+        pushEvents([
+          { tone: "amber", text: "Could not capture that face — try again" },
+        ]);
+        return;
+      }
+
+      pendingRegIdRef.current += 1;
+      setPendingRegistration({
+        id: pendingRegIdRef.current,
+        descriptor: signature.descriptor,
+        thumbnail: signature.thumbnail,
+      });
+      faceEnrollingRef.current = false;
+      setFaceEnrollingState(false);
+      pushEvents([{ tone: "amber", text: "Face captured — enter a name" }]);
+    },
+    [pushEvents],
+  );
+
+  const cancelPendingRegistration = useCallback(() => {
+    setPendingRegistration(null);
+  }, []);
+
+  const savePendingPerson = useCallback(
+    (rawName: string) => {
+      if (!pendingRegistration) return;
+      const name = rawName.trim().replace(/\s+/g, " ").slice(0, 24);
+      if (!name) return;
+
+      const list = [...registeredPeopleRef.current];
+      const existingIndex = list.findIndex(
+        (person) => person.name.toLowerCase() === name.toLowerCase(),
+      );
+      if (existingIndex >= 0) {
+        list[existingIndex] = {
+          ...list[existingIndex],
+          name,
+          descriptor: pendingRegistration.descriptor,
+          thumbnail: pendingRegistration.thumbnail,
+        };
+      } else {
+        personIdRef.current += 1;
+        list.push({
+          id: `person-${Date.now().toString(36)}-${personIdRef.current}`,
+          name,
+          descriptor: pendingRegistration.descriptor,
+          thumbnail: pendingRegistration.thumbnail,
+        });
+      }
+
+      registeredPeopleRef.current = list;
+      setRegisteredPeople(list);
+      persistPeople(list);
+      faceMatchHitsRef.current.clear();
+      setPendingRegistration(null);
+      setFaceEnrollingState(false);
+      faceEnrollingRef.current = false;
+
+      pushEvents([
+        {
+          tone: "green",
+          text:
+            existingIndex >= 0
+              ? `Face updated: ${name}`
+              : `Face registered: ${name}`,
+        },
+      ]);
+    },
+    [pendingRegistration, persistPeople, pushEvents],
+  );
+
+  const removeRegisteredPerson = useCallback(
+    (id: string) => {
+      const person = registeredPeopleRef.current.find((item) => item.id === id);
+      if (!person) return;
+
+      const list = registeredPeopleRef.current.filter((item) => item.id !== id);
+      registeredPeopleRef.current = list;
+      setRegisteredPeople(list);
+      persistPeople(list);
+
+      for (const [trackId, personId] of [...faceIdentityRef.current.entries()]) {
+        if (personId === id) faceIdentityRef.current.delete(trackId);
+      }
+      faceMatchHitsRef.current.clear();
+      pushEvents([{ tone: "amber", text: `Person removed: ${person.name}` }]);
+    },
+    [persistPeople, pushEvents],
+  );
 
   const toggleClass = useCallback((label: string) => {
     const next = new Set(enabledClassesRef.current);
@@ -878,6 +1197,15 @@ export function useVisionDemo(): VisionDemoController {
         videoRef.current,
         roiOverlay,
       );
+
+      if (activeFeatureRef.current === "heatmap") {
+        paintHeatmapOverlay(
+          context,
+          size.width,
+          size.height,
+          heatGridRef.current,
+        );
+      }
     };
 
     const resize = () => {
@@ -942,6 +1270,13 @@ export function useVisionDemo(): VisionDemoController {
         objectTrackerRef.current = new BotSortTracker();
       }
       return objectTrackerRef.current;
+    };
+
+    const getFaceTracker = () => {
+      if (!faceTrackerRef.current) {
+        faceTrackerRef.current = new BotSortTracker();
+      }
+      return faceTrackerRef.current;
     };
 
     const ensureStreamInfo = (video: HTMLVideoElement) => {
@@ -1123,7 +1458,12 @@ export function useVisionDemo(): VisionDemoController {
       let targets: Array<Detection & { trackId?: number }> = [];
       let newTrackEvents: Array<{ tone: EventTone; text: string }> = [];
 
-      if (feature === "roi") {
+      if (feature === "heatmap") {
+        // Heat Map uses the object detector, but only person centroids count.
+        targets = allDetections.filter(
+          (detection) => detection.categories[0]?.categoryName === "person",
+        );
+      } else if (feature === "roi") {
         const activeRois = roisRef.current;
         const size = canvasSizeRef.current;
         if (activeRois.length > 0 && size.width > 0 && size.height > 0) {
@@ -1185,6 +1525,139 @@ export function useVisionDemo(): VisionDemoController {
         targets = allDetections;
       }
 
+      // Heat Map: accumulate person-centroid heat, then paint only the thermal
+      // overlay over the live video (no boxes or labels).
+      if (feature === "heatmap") {
+        const nowSeconds = now / 1000;
+        const previous = heatTimeRef.current;
+        const dt =
+          previous > 0
+            ? Math.max(0, Math.min(0.25, nowSeconds - previous))
+            : 0;
+        heatTimeRef.current = nowSeconds;
+
+        decayHeat(heatGridRef.current, dt);
+
+        const size = canvasSizeRef.current;
+        if (size.width > 0 && size.height > 0 && dt > 0) {
+          const centroids = targets.flatMap((detection) => {
+            const bbox = detection.boundingBox;
+            if (!bbox) return [];
+            const center = detectionCenterInDisplay(
+              bbox,
+              size.width,
+              size.height,
+              video.videoWidth,
+              video.videoHeight,
+              mirrorCameraRef.current,
+            );
+            return [{ x: center.x, y: center.y }];
+          });
+          addPersonCentroidHeat(heatGridRef.current, centroids, dt);
+        }
+
+        latestFacesRef.current = [];
+        lastSceneRef.current = null;
+        paintRef.current();
+      } else {
+        // Face tracks get stable IDs. A track is matched against registered
+        // people a few times per second; after three hits the whole track ID is
+        // bound to that name for the rest of its life.
+        let trackNames: Record<number, string> | undefined;
+        if (kind === "face") {
+        const trackedFaces = getFaceTracker().update(targets, now / 1000);
+        targets = trackedFaces;
+
+        const people = registeredPeopleRef.current;
+        const identities = faceIdentityRef.current;
+        for (const [trackId, personId] of [...identities.entries()]) {
+          if (!people.some((person) => person.id === personId)) {
+            identities.delete(trackId);
+          }
+        }
+        if (people.length === 0) {
+          identities.clear();
+          faceMatchHitsRef.current.clear();
+        }
+
+        const names: Record<number, string> = {};
+        for (const face of trackedFaces) {
+          const assigned = identities.get(face.trackId);
+          if (assigned) {
+            const person = people.find((item) => item.id === assigned);
+            if (person) {
+              names[face.trackId] = person.name;
+              continue;
+            }
+            identities.delete(face.trackId);
+          }
+
+          if (people.length === 0 || !face.boundingBox) continue;
+          const lastEval = lastFaceEvalRef.current.get(face.trackId) ?? 0;
+          if (now - lastEval < FACE_RECOGNITION_INTERVAL_MS) continue;
+          lastFaceEvalRef.current.set(face.trackId, now);
+
+          const descriptor = computeFaceDescriptor(
+            video,
+            face.boundingBox,
+            face.keypoints,
+          );
+          if (!descriptor) continue;
+
+          let bestPerson: RegisteredPerson | null = null;
+          let bestScore = Number.NEGATIVE_INFINITY;
+          for (const person of people) {
+            const score = cosineSimilarity(descriptor, person.descriptor);
+            if (score > bestScore) {
+              bestScore = score;
+              bestPerson = person;
+            }
+          }
+
+          if (bestPerson && bestScore >= FACE_MATCH_THRESHOLD) {
+            const key = `${face.trackId}:${bestPerson.id}`;
+            const hits = (faceMatchHitsRef.current.get(key) ?? 0) + 1;
+            faceMatchHitsRef.current.set(key, hits);
+            if (hits >= FACE_MATCH_HITS_REQUIRED) {
+              identities.set(face.trackId, bestPerson.id);
+              names[face.trackId] = bestPerson.name;
+              pushEvents([
+                {
+                  tone: "green",
+                  text: `${bestPerson.name} recognized · ID ${formatTrackId(face.trackId)}`,
+                },
+              ]);
+            }
+          }
+        }
+        if (Object.keys(names).length > 0) trackNames = names;
+
+        const size = canvasSizeRef.current;
+        latestFacesRef.current =
+          size.width > 0 && size.height > 0
+            ? trackedFaces.flatMap((face) => {
+                const bbox = face.boundingBox;
+                if (!bbox) return [];
+                return [
+                  {
+                    trackId: face.trackId,
+                    detection: face,
+                    rect: detectionRectInDisplay(
+                      bbox,
+                      size.width,
+                      size.height,
+                      video.videoWidth,
+                      video.videoHeight,
+                      mirrorCameraRef.current,
+                    ),
+                  },
+                ];
+              })
+            : [];
+      } else {
+        latestFacesRef.current = [];
+      }
+
       lastSceneRef.current = {
         feature: kind,
         mode,
@@ -1192,8 +1665,10 @@ export function useVisionDemo(): VisionDemoController {
         sourceWidth: video.videoWidth,
         sourceHeight: video.videoHeight,
         mirrored: mirrorCameraRef.current,
+        trackNames,
       };
       paintRef.current();
+      }
 
       if (newTrackEvents.length > 0) pushEvents(newTrackEvents);
 
@@ -1278,6 +1753,16 @@ export function useVisionDemo(): VisionDemoController {
     updateRoiDraft,
     endRoiDraft,
     cancelRoiDraft,
+    resetHeatmap,
+    registeredPeople,
+    faceEnrolling,
+    pendingRegistration,
+    startFaceEnrollment,
+    cancelFaceEnrollment,
+    captureFaceAt,
+    savePendingPerson,
+    cancelPendingRegistration,
+    removeRegisteredPerson,
     health,
     resetHealthBaseline,
     stageRef,

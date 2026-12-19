@@ -30,6 +30,7 @@ import {
   HealthStatusCard,
   LiveDetectionsCard,
   ModelEngineCard,
+  PeopleCard,
   RecentEventsCard,
   RegionsCard,
 } from "./InsightCards";
@@ -62,6 +63,16 @@ export function JeztDemo() {
     cancelRoiDraft,
     health,
     resetHealthBaseline,
+    resetHeatmap,
+    registeredPeople,
+    faceEnrolling,
+    pendingRegistration,
+    startFaceEnrollment,
+    cancelFaceEnrollment,
+    captureFaceAt,
+    savePendingPerson,
+    cancelPendingRegistration,
+    removeRegisteredPerson,
     stageRef,
     videoRef,
     canvasRef,
@@ -86,7 +97,7 @@ export function JeztDemo() {
       ? objectMode
       : activeFeature === "face"
         ? faceMode
-        : activeFeature === "roi"
+        : activeFeature === "roi" || activeFeature === "heatmap"
           ? "detect"
           : "pass";
   const activeModelStatus: ModelStatus =
@@ -435,6 +446,8 @@ export function JeztDemo() {
                 roiModel={roiModel}
                 roiDrawing={roiDrawing}
                 roisCount={rois.length}
+                faceEnrolling={faceEnrolling}
+                onCaptureFace={captureFaceAt}
                 onSelectObjectMode={setObjectMode}
                 onSelectFaceMode={setFaceMode}
                 onSelectRoiModel={setRoiModel}
@@ -492,6 +505,21 @@ export function JeztDemo() {
                     />
                   </div>
                 ) : null}
+                {activeFeature === "face" ? (
+                  <div className="sm:col-span-2 xl:col-span-1">
+                    <PeopleCard
+                      registeredPeople={registeredPeople}
+                      faceEnrolling={faceEnrolling}
+                      pendingRegistration={pendingRegistration}
+                      canRegister={cameraMode === "live" && !paused}
+                      onStartEnrollment={startFaceEnrollment}
+                      onCancelEnrollment={cancelFaceEnrollment}
+                      onSaveName={savePendingPerson}
+                      onCancelPending={cancelPendingRegistration}
+                      onRemovePerson={removeRegisteredPerson}
+                    />
+                  </div>
+                ) : null}
               </div>
             </div>
 
@@ -514,6 +542,7 @@ export function JeztDemo() {
                   activeFeature={activeFeature}
                   activeMode={activeMode}
                   roiModel={roiModel}
+                  onResetHeatmap={resetHeatmap}
                 />
               )}
               <ModelEngineCard

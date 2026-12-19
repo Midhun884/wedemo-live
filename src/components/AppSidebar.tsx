@@ -61,6 +61,7 @@ const FEATURE_ICONS: Record<FeatureId, typeof VideoCamera> = {
   face: ScanSmiley,
   roi: Selection,
   health: Webcam,
+  heatmap: Waveform,
 };
 
 const PLANNED_ICONS: Record<PlannedIcon, typeof Timer> = {
