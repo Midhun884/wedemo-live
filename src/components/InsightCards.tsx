@@ -1,81 +1,205 @@
 "use client";
 
+import {
+  ArrowCounterClockwise,
+  Check,
+  X,
+} from "@phosphor-icons/react";
+
 import type {
   CameraMode,
   DemoEvent,
   DemoStats,
+  EventTone,
+  HealthState,
   ModelStatus,
+  StreamInfo,
 } from "@/hooks/useVisionDemo";
-import type { FeatureId } from "@/lib/features";
+import type { RoiRect } from "@/lib/detection";
+import {
+  CLASS_OPTIONS,
+  kindForFeature,
+  modeMetaFor,
+  type ActiveMode,
+  type DetectionKind,
+  type FeatureId,
+  type ObjectMode,
+  type RoiModel,
+} from "@/lib/features";
 
 const CARD =
   "rounded-[12px] border border-[#E3E7E1] bg-white p-5 shadow-[0_1px_2px_rgba(20,28,20,0.04)]";
 
-function isStatsReady(
+function isReady(
   activeFeature: FeatureId,
   cameraMode: CameraMode,
   modelStatus: ModelStatus,
   stats: DemoStats,
 ) {
-  return (
-    cameraMode === "live" &&
-    modelStatus === "ready" &&
-    stats.feature === activeFeature
-  );
+  if (cameraMode !== "live") return false;
+  if (activeFeature === "live" || activeFeature === "health") return true;
+  return modelStatus === "ready" && stats.feature === activeFeature;
 }
 
-function waitingLabel(cameraMode: CameraMode, modelStatus: ModelStatus) {
+function waitingLabel(
+  activeFeature: FeatureId,
+  cameraMode: CameraMode,
+  modelStatus: ModelStatus,
+) {
   if (cameraMode === "error") return "Camera unavailable";
   if (cameraMode === "requesting") return "Waiting for camera";
-  if (modelStatus === "loading") return "Loading vision model";
-  if (modelStatus === "error") return "Model unavailable";
+  if (activeFeature === "live") return "Stream starting";
+  if (activeFeature === "health") return "Waiting for camera";
+  if (modelStatus === "loading") return "Loading detection";
+  if (modelStatus === "error") return "Detection unavailable";
   return "Analyzing frame";
+}
+
+function eventToneClass(tone: EventTone) {
+  if (tone === "red") return "bg-[#E5484D]";
+  if (tone === "amber") return "bg-[#F3B63F]";
+  return "bg-[#69C43A]";
+}
+
+function summarizeObjectDetections(stats: DemoStats) {
+  const people = stats.peopleCount;
+  const objects = stats.count - people;
+  const parts: string[] = [];
+  if (people > 0) parts.push(`${people} ${people === 1 ? "person" : "people"}`);
+  if (objects > 0) parts.push(`${objects} ${objects === 1 ? "object" : "objects"}`);
+  return parts.join(" · ");
 }
 
 export function LiveDetectionsCard({
   activeFeature,
+  activeMode,
+  roiModel,
+  roisCount,
   cameraMode,
   modelStatus,
   stats,
+  enabledClassesCount,
+  health,
 }: {
   activeFeature: FeatureId;
+  activeMode: ActiveMode;
+  roiModel: RoiModel;
+  roisCount: number;
   cameraMode: CameraMode;
   modelStatus: ModelStatus;
   stats: DemoStats;
+  enabledClassesCount: number;
+  health: HealthState;
 }) {
-  const ready = isStatsReady(activeFeature, cameraMode, modelStatus, stats);
+  if (activeFeature === "live") {
+    const ready = isReady(activeFeature, cameraMode, modelStatus, stats);
+    return (
+      <section aria-label="Live stream" className={CARD}>
+        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+          Live stream
+        </h2>
+        <p className="mt-3.5 text-[32px] font-semibold leading-none tracking-[-0.02em] text-[#1A1D1A]">
+          Live
+        </p>
+        <p className="mt-2 text-[13px] text-[#6B726B]">
+          {ready
+            ? "Raw webcam feed, no detections"
+            : waitingLabel(activeFeature, cameraMode, modelStatus)}
+        </p>
+      </section>
+    );
+  }
+
+  if (activeFeature === "health") {
+    const statusLabel =
+      health.status === "calibrating"
+        ? "Calibrating"
+        : health.status === "covered"
+          ? "Covered"
+          : health.status === "moved"
+            ? "Moved"
+            : "Normal";
+    const statusSummary =
+      health.status === "calibrating"
+        ? "Capturing a camera baseline"
+        : health.status === "covered"
+          ? "View is blocked, dark or blurred"
+          : health.status === "moved"
+            ? "Camera position or scene changed"
+            : "Scene matches baseline";
+    return (
+      <section aria-label="Camera health" className={CARD}>
+        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+          Camera health
+        </h2>
+        <p
+          className={`mt-3.5 text-[32px] font-semibold leading-none tracking-[-0.02em] ${
+            health.status === "covered" || health.status === "moved"
+              ? "text-[#B42318]"
+              : "text-[#1A1D1A]"
+          }`}
+        >
+          {statusLabel}
+        </p>
+        <p className="mt-2 text-[13px] leading-[1.45] text-[#6B726B]">
+          {statusSummary}
+        </p>
+      </section>
+    );
+  }
+
+  const ready = isReady(activeFeature, cameraMode, modelStatus, stats);
   const count = ready ? stats.count : null;
 
   let summary: string;
   if (!ready) {
-    summary = waitingLabel(cameraMode, modelStatus);
+    summary = waitingLabel(activeFeature, cameraMode, modelStatus);
+  } else if (activeFeature === "roi") {
+    if (roisCount === 0) {
+      summary = "Draw a region to start detecting";
+    } else if (roiModel === "face") {
+      const faceWord = stats.count === 1 ? "face" : "faces";
+      summary =
+        stats.count === 0
+          ? "No faces inside regions"
+          : `${stats.count} ${faceWord} · ${stats.count * 6} landmarks`;
+    } else if (enabledClassesCount === 0) {
+      summary = "No classes enabled";
+    } else {
+      const parts = summarizeObjectDetections(stats);
+      summary = parts || "No enabled objects inside regions";
+    }
   } else if (activeFeature === "face") {
+    const faceWord = stats.count === 1 ? "face" : "faces";
     if (stats.count === 0) {
       summary = "No faces detected";
+    } else if (activeMode === "detect") {
+      summary = `${stats.count} ${faceWord} · ${stats.count * 6} landmarks`;
+    } else if (activeMode === "blur") {
+      summary = `${stats.count} ${faceWord} blurred`;
+    } else if (activeMode === "pixelate") {
+      summary = `${stats.count} ${faceWord} pixelated`;
     } else {
-      summary = `${stats.count} ${stats.count === 1 ? "face" : "faces"} · ${stats.count * 6} landmarks`;
+      summary = `${stats.count} ${faceWord} counted`;
     }
+  } else if (activeMode !== "detect") {
+    const peopleWord = stats.count === 1 ? "person" : "people";
+    if (stats.count === 0) {
+      summary = "No people in frame";
+    } else if (activeMode === "blur") {
+      summary = `${stats.count} ${peopleWord} blurred`;
+    } else if (activeMode === "pixelate") {
+      summary = `${stats.count} ${peopleWord} pixelated`;
+    } else {
+      summary = `${stats.count} ${peopleWord} removed`;
+    }
+  } else if (enabledClassesCount === 0) {
+    summary = "No classes enabled";
   } else if (stats.count === 0) {
-    summary = "No objects detected";
+    summary = "No enabled objects in frame";
   } else {
-    const people = stats.peopleCount;
-    const objects = stats.count - people;
-    const parts: string[] = [];
-    if (people > 0) parts.push(`${people} ${people === 1 ? "person" : "people"}`);
-    if (objects > 0) parts.push(`${objects} ${objects === 1 ? "object" : "objects"}`);
-    summary = parts.join(" · ");
+    summary = summarizeObjectDetections(stats);
   }
-
-  const total = ready ? stats.count : 0;
-  const segments = [
-    { value: stats.high, color: "#63BE36", name: "high" },
-    { value: stats.medium, color: "#84D25C", name: "medium" },
-    { value: stats.low, color: "#A6DE86", name: "low" },
-  ];
-  const mixLabel =
-    total > 0
-      ? `Confidence mix: ${stats.high} high, ${stats.medium} medium, ${stats.low} low`
-      : "No confidence data yet";
 
   return (
     <section aria-label="Live detections" className={CARD}>
@@ -85,29 +209,7 @@ export function LiveDetectionsCard({
       <p className="mt-3.5 text-[36px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
         {count ?? "—"}
       </p>
-      <p className="mt-2 text-[13px] text-[#6B726B]">{summary}</p>
-
-      <div
-        className="mt-4 flex gap-1.5"
-        role="img"
-        aria-label={mixLabel}
-        title={mixLabel}
-      >
-        {segments.map((segment) => (
-          <div
-            key={segment.name}
-            className="h-2 flex-1 overflow-hidden rounded-full bg-[#E9ECE7]"
-          >
-            <div
-              className="h-full origin-left rounded-full transition-transform duration-300 ease-out"
-              style={{
-                backgroundColor: segment.color,
-                transform: `scaleX(${total > 0 ? segment.value / total : 0})`,
-              }}
-            />
-          </div>
-        ))}
-      </div>
+      <p className="mt-2 text-[13px] leading-[1.45] text-[#6B726B]">{summary}</p>
     </section>
   );
 }
@@ -116,7 +218,10 @@ export function RecentEventsCard({ events }: { events: DemoEvent[] }) {
   const visible = events.slice(0, 4);
 
   return (
-    <section aria-label="Recent events" className={`${CARD} flex min-h-[200px] flex-1 flex-col`}>
+    <section
+      aria-label="Recent events"
+      className={`${CARD} flex min-h-[200px] flex-1 flex-col`}
+    >
       <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
         Recent events
       </h2>
@@ -138,9 +243,7 @@ export function RecentEventsCard({ events }: { events: DemoEvent[] }) {
             >
               <span
                 aria-hidden="true"
-                className={`h-[10px] w-[10px] shrink-0 rounded-[3px] ${
-                  event.tone === "amber" ? "bg-[#F3B63F]" : "bg-[#69C43A]"
-                }`}
+                className={`h-[10px] w-[10px] shrink-0 rounded-[3px] ${eventToneClass(event.tone)}`}
               />
               <span className="min-w-0 flex-1 truncate text-[13.5px] text-[#2B302B]">
                 {event.text}
@@ -156,20 +259,271 @@ export function RecentEventsCard({ events }: { events: DemoEvent[] }) {
   );
 }
 
+export function ClassesCard({
+  enabledClasses,
+  objectMode,
+  onToggleClass,
+}: {
+  enabledClasses: string[];
+  objectMode: ObjectMode;
+  onToggleClass: (label: string) => void;
+}) {
+  const enabled = new Set(enabledClasses);
+
+  return (
+    <section aria-label="Object classes" className={`${CARD} flex flex-col`}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+          Classes
+        </h2>
+        <span className="whitespace-nowrap text-[11.5px] text-[#858C85]">
+          {objectMode === "detect"
+            ? `${enabledClasses.length} of ${CLASS_OPTIONS.length} enabled`
+            : "Detect mode only"}
+        </span>
+      </div>
+
+      <div
+        role="group"
+        aria-label="Object classes to detect"
+        className="mt-3.5 grid grid-cols-2 gap-1.5 sm:grid-cols-3 xl:grid-cols-2"
+      >
+        {CLASS_OPTIONS.map((option) => {
+          const checked = enabled.has(option.label);
+          return (
+            <button
+              key={option.label}
+              type="button"
+              role="checkbox"
+              aria-checked={checked}
+              title={option.display}
+              onClick={() => onToggleClass(option.label)}
+              className={`inline-flex h-8 w-full min-w-0 items-center gap-2 rounded-[7px] border px-2 text-left text-[12px] transition-colors duration-150 xl:h-7 ${
+                checked
+                  ? "border-[#BFE3AE] bg-[#E9F6E1] font-medium text-[#2C7A16] hover:bg-[#E1F2D7]"
+                  : "border-[#DFE4DD] bg-white text-[#6B726B] hover:border-[#C9D1C7] hover:text-[#1B1F1B]"
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className={`grid h-3.5 w-3.5 shrink-0 place-items-center rounded-[3px] border ${
+                  checked
+                    ? "border-[#67C23A] bg-[#67C23A] text-white"
+                    : "border-[#C9D1C7] bg-white"
+                }`}
+              >
+                {checked ? <Check size={10} weight="bold" /> : null}
+              </span>
+              <span className="min-w-0 flex-1 truncate">{option.display}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {objectMode !== "detect" ? (
+        <p className="mt-3 text-[12px] leading-relaxed text-[#858C85]">
+          Blur, Pixelate, and Empty always target detected people.
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+export function RegionsCard({
+  rois,
+  roiModel,
+  roiDrawing,
+  onRemoveRoi,
+}: {
+  rois: RoiRect[];
+  roiModel: RoiModel;
+  roiDrawing: boolean;
+  onRemoveRoi: (id: number) => void;
+}) {
+  return (
+    <section aria-label="Regions" className={`${CARD} flex flex-col`}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+          Regions
+        </h2>
+        <span className="whitespace-nowrap text-[11.5px] text-[#858C85]">
+          {rois.length} of 8
+        </span>
+      </div>
+
+      {rois.length === 0 ? (
+        <p className="mt-3 text-[13px] leading-[1.55] text-[#6B726B]">
+          {roiDrawing
+            ? "No regions yet. Drag on the feed to draw one or more rectangles."
+            : "No regions yet. Choose Draw region above the feed, then drag on the feed."}
+        </p>
+      ) : (
+        <ul className="mt-3 flex flex-col gap-1.5">
+          {rois.map((roi) => (
+            <li
+              key={roi.id}
+              className="flex items-center gap-2 rounded-[8px] border border-[#E3E7E1] bg-[#F8F9F7] px-2.5 py-2"
+            >
+              <span
+                aria-hidden="true"
+                className={`h-2.5 w-2.5 shrink-0 rounded-[3px] ${
+                  roiModel === "face" ? "bg-[#3B82F6]" : "bg-[#67C23A]"
+                }`}
+              />
+              <span className="flex-1 text-[13px] font-medium text-[#2B302B]">
+                ROI {roi.id}
+              </span>
+              <span className="whitespace-nowrap font-mono text-[11px] tabular-nums text-[#858C85]">
+                {Math.round(roi.w * 100)}% × {Math.round(roi.h * 100)}%
+              </span>
+              <button
+                type="button"
+                onClick={() => onRemoveRoi(roi.id)}
+                aria-label={`Remove ROI ${roi.id}`}
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[#6B726B] transition-colors duration-150 hover:bg-white hover:text-[#1B1F1B]"
+              >
+                <X size={14} weight="bold" aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <p className="mt-3 text-[12px] leading-relaxed text-[#858C85]">
+        Only detections whose centre falls inside a region are kept.{" "}
+        {roiModel === "object"
+          ? "Object detection uses the classes enabled in Object Detection."
+          : "Face detections draw blue boxes with red landmark dots."}
+      </p>
+    </section>
+  );
+}
+
 export function FrameCountCard({
   activeFeature,
+  activeMode,
+  roiModel,
+  roisCount,
   cameraMode,
   modelStatus,
   stats,
+  streamInfo,
+  health,
 }: {
   activeFeature: FeatureId;
+  activeMode: ActiveMode;
+  roiModel: RoiModel;
+  roisCount: number;
   cameraMode: CameraMode;
   modelStatus: ModelStatus;
   stats: DemoStats;
+  streamInfo: StreamInfo | null;
+  health: HealthState;
 }) {
-  const ready = isStatsReady(activeFeature, cameraMode, modelStatus, stats);
-  const isFace = activeFeature === "face";
+  const ready = isReady(activeFeature, cameraMode, modelStatus, stats);
 
+  if (activeFeature === "live") {
+    const hasStream = ready && streamInfo !== null;
+    return (
+      <section aria-label="Stream quality" className={`${CARD} flex flex-col`}>
+        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+          Stream quality
+        </h2>
+
+        <p className="mt-4 text-[34px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
+          {hasStream ? `${streamInfo.height}p` : "—"}
+        </p>
+
+        <div
+          className="mt-4 h-2 w-full overflow-hidden rounded-full bg-[#E9ECE7]"
+          role="img"
+          aria-label={
+            hasStream
+              ? `Stream resolution ${streamInfo.width} by ${streamInfo.height}`
+              : "Stream not ready"
+          }
+        >
+          <div
+            className="h-full origin-left rounded-full bg-[#67C23A] transition-transform duration-300 ease-out"
+            style={{ transform: `scaleX(${hasStream ? 1 : 0})` }}
+          />
+        </div>
+
+        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#6B726B]">
+          {hasStream
+            ? `${streamInfo.width} × ${streamInfo.height} · raw webcam feed`
+            : waitingLabel(activeFeature, cameraMode, modelStatus)}
+        </p>
+      </section>
+    );
+  }
+
+  if (activeFeature === "health") {
+    const alert = health.status === "covered" || health.status === "moved";
+    const baseline = Math.max(1, health.baselineEdges);
+    const ratio = health.hasBaseline
+      ? Math.max(0, Math.min(1, health.edgeCount / baseline))
+      : 0;
+    const barColor =
+      health.status === "covered"
+        ? "#E5484D"
+        : health.status === "moved"
+          ? "#F3B63F"
+          : "#67C23A";
+    const subtitle =
+      health.status === "calibrating" || !health.hasBaseline
+        ? waitingLabel(activeFeature, cameraMode, modelStatus)
+        : `Baseline ${health.baselineEdges} edges · ${health.brightness}% brightness`;
+    const statusLabel =
+      health.status === "covered"
+        ? "Camera covered"
+        : health.status === "moved"
+          ? "Camera moved"
+          : health.status === "calibrating"
+            ? "Calibrating"
+            : "View normal";
+
+    return (
+      <section aria-label="Edge count" className={`${CARD} flex flex-col`}>
+        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+          Edge count
+        </h2>
+
+        <p className="mt-4 text-[34px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
+          {health.hasBaseline ? health.edgeCount : "—"}
+        </p>
+
+        <div
+          className="mt-4 h-2 w-full overflow-hidden rounded-full bg-[#E9ECE7]"
+          role="img"
+          aria-label={`Edge count ${health.edgeCount} against baseline ${health.baselineEdges}`}
+        >
+          <div
+            className="h-full origin-left rounded-full transition-transform duration-300 ease-out"
+            style={{
+              backgroundColor: alert ? barColor : "#67C23A",
+              transform: `scaleX(${ratio})`,
+            }}
+          />
+        </div>
+
+        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#6B726B]">
+          {subtitle}
+        </p>
+        {alert ? (
+          <p className="mt-1 text-[12.5px] font-medium text-[#B42318]">
+            {statusLabel}
+          </p>
+        ) : null}
+      </section>
+    );
+  }
+
+  const kind: DetectionKind =
+    activeFeature === "face" || (activeFeature === "roi" && roiModel === "face")
+      ? "face"
+      : "object";
+  const isFace = kind === "face";
   const value = ready ? (isFace ? stats.count : stats.peopleCount) : null;
   const total = ready ? stats.count : 0;
   const ratio = isFace
@@ -182,14 +536,38 @@ export function FrameCountCard({
 
   let subtitle: string;
   if (!ready) {
-    subtitle = waitingLabel(cameraMode, modelStatus);
-  } else if (isFace) {
+    subtitle = waitingLabel(activeFeature, cameraMode, modelStatus);
+  } else if (stats.count === 0 && activeFeature === "roi") {
     subtitle =
-      stats.count === 0
-        ? "No faces detected yet"
-        : "Landmarks mapped on every face";
+      roisCount === 0
+        ? "Draw a region to start detecting"
+        : "No detections inside regions";
+  } else if (isFace) {
+    if (stats.count === 0) {
+      subtitle = "No faces detected yet";
+    } else if (activeMode === "detect") {
+      subtitle = "Landmarks mapped on every face";
+    } else if (activeMode === "blur") {
+      subtitle = "Faces blurred in frame";
+    } else if (activeMode === "pixelate") {
+      subtitle = "Faces pixelated in frame";
+    } else {
+      subtitle = "Faces counted in frame";
+    }
+  } else if (activeFeature === "object" && activeMode !== "detect") {
+    if (stats.peopleCount === 0) {
+      subtitle = "No people detected yet";
+    } else {
+      const action =
+        activeMode === "blur"
+          ? "blurring"
+          : activeMode === "pixelate"
+            ? "pixelation"
+            : "removal";
+      subtitle = `${stats.peopleCount} ${stats.peopleCount === 1 ? "person" : "people"} targeted for ${action}`;
+    }
   } else if (stats.count === 0) {
-    subtitle = "No people detected yet";
+    subtitle = "No detections yet";
   } else {
     const people = stats.peopleCount;
     subtitle = `${people} of ${stats.count} ${stats.count === 1 ? "detection" : "detections"} ${
@@ -198,7 +576,10 @@ export function FrameCountCard({
   }
 
   return (
-    <section aria-label={isFace ? "Face count" : "People count"} className={`${CARD} flex flex-col`}>
+    <section
+      aria-label={isFace ? "Face count" : "People count"}
+      className={`${CARD} flex flex-col`}
+    >
       <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
         {isFace ? "Face count" : "People count"}
       </h2>
@@ -234,118 +615,176 @@ export function FrameCountCard({
   );
 }
 
-export function ConfidenceCard({
+export function ActiveModeCard({
   activeFeature,
-  cameraMode,
-  modelStatus,
-  stats,
+  activeMode,
+  roiModel,
 }: {
   activeFeature: FeatureId;
-  cameraMode: CameraMode;
-  modelStatus: ModelStatus;
-  stats: DemoStats;
+  activeMode: ActiveMode;
+  roiModel: RoiModel;
 }) {
-  const ready = isStatsReady(activeFeature, cameraMode, modelStatus, stats);
-  const total = ready ? stats.count : 0;
-  const hasValues = total > 0;
-  const percent = hasValues ? Math.round(stats.avgConfidence * 100) : 0;
+  let title: string;
+  let description: string;
 
-  let subtitle: string;
-  if (!ready) {
-    subtitle = waitingLabel(cameraMode, modelStatus);
-  } else if (!hasValues) {
-    subtitle = "No detections yet";
+  if (activeFeature === "live") {
+    title = "Pass-through";
+    description =
+      "Live Feed shows the unmodified webcam stream, with no detection and no overlays.";
+  } else if (activeFeature === "roi") {
+    if (roiModel === "face") {
+      title = "Face detection in ROI";
+      description =
+        "Inside each region, draw a blue face box, six red landmark dots and a Face label.";
+    } else {
+      title = "Object detection in ROI";
+      description =
+        "Track enabled objects whose centre falls inside a drawn region, with a class name and a stable ID.";
+    }
   } else {
-    subtitle = `Across ${total} ${total === 1 ? "detection" : "detections"}`;
+    const kind = kindForFeature(activeFeature, roiModel) ?? "object";
+    const meta = modeMetaFor(kind, activeMode);
+    title = meta.title;
+    description = meta.description;
   }
 
   return (
-    <section aria-label="Average confidence" className={`${CARD} flex flex-col`}>
+    <section aria-label="Active mode" className={`${CARD} flex flex-col`}>
       <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
-        Average confidence
+        Active mode
       </h2>
 
-      <div className="mt-auto flex flex-col items-center pt-3">
-        <div
-          className="relative h-[98px] w-[148px]"
-          role="img"
-          aria-label={
-            hasValues ? `Average confidence ${percent}%` : "No confidence score yet"
-          }
-        >
-          <svg
-            viewBox="0 0 140 92"
-            className="h-full w-full"
-            aria-hidden="true"
-          >
-            <path
-              d="M 30.16 85 A 46 46 0 1 1 109.84 85"
-              fill="none"
-              stroke="#E9ECE7"
-              strokeWidth="10"
-              strokeLinecap="round"
-            />
-            {hasValues ? (
-              <path
-                d="M 30.16 85 A 46 46 0 1 1 109.84 85"
-                fill="none"
-                stroke="#67C23A"
-                strokeWidth="10"
-                strokeLinecap="round"
-                pathLength={100}
-                strokeDasharray={`${percent} 100`}
-              />
-            ) : null}
-          </svg>
-          <span className="absolute inset-x-0 bottom-[3px] text-center text-[25px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
-            {hasValues ? `${percent}%` : "—"}
-          </span>
-        </div>
+      <p className="mt-4 text-[22px] font-semibold leading-[1.2] tracking-[-0.015em] text-[#1A1D1A]">
+        {title}
+      </p>
 
-        <p className="mt-2 text-center text-[13px] leading-[1.45] text-[#6B726B]">
-          {subtitle}
-        </p>
-      </div>
+      <p className="mt-2.5 max-w-[30ch] text-[13px] leading-[1.55] text-[#6B726B]">
+        {description}
+      </p>
+    </section>
+  );
+}
+
+export function HealthStatusCard({
+  health,
+  onReset,
+}: {
+  health: HealthState;
+  onReset: () => void;
+}) {
+  let title: string;
+  let description: string;
+  let tone = "text-[#1A1D1A]";
+
+  if (health.status === "calibrating") {
+    title = "Calibrating";
+    description = "Capturing a reference frame from the live camera.";
+  } else if (health.status === "covered") {
+    title = "Camera covered";
+    description =
+      "Edge count collapsed against the baseline. The lens may be covered, blocked or blurred.";
+    tone = "text-[#B42318]";
+  } else if (health.status === "moved") {
+    title = "Camera moved";
+    description =
+      "Edge structure and pixel field no longer match the baseline. The camera may have been bumped or turned.";
+    tone = "text-[#B42318]";
+  } else {
+    title = "View normal";
+    description =
+      "Edges, brightness and scene structure match the baseline. No cover or movement detected.";
+  }
+
+  return (
+    <section aria-label="Camera health status" className={`${CARD} flex flex-col`}>
+      <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+        Camera health
+      </h2>
+
+      <p
+        className={`mt-4 text-[22px] font-semibold leading-[1.2] tracking-[-0.015em] ${tone}`}
+      >
+        {title}
+      </p>
+
+      <p className="mt-2.5 max-w-[31ch] text-[13px] leading-[1.55] text-[#6B726B]">
+        {description}
+      </p>
+
+      <p className="mt-3 text-[12px] leading-relaxed text-[#858C85]">
+        Scene delta {health.difference} / 100 · edge count {health.edgeCount} vs
+        baseline {health.baselineEdges}
+      </p>
+
+      <button
+        type="button"
+        onClick={onReset}
+        className="mt-4 inline-flex h-9 items-center gap-2 self-start rounded-[8px] border border-[#DDE2DC] bg-white px-3 text-[12.5px] font-medium text-[#2A2F2A] transition-colors duration-150 hover:bg-[#F1F3EF]"
+      >
+        <ArrowCounterClockwise size={14} weight="bold" aria-hidden="true" />
+        Reset baseline
+      </button>
     </section>
   );
 }
 
 export function ModelEngineCard({
   activeFeature,
+  activeKind,
   cameraMode,
   modelStatus,
   stats,
 }: {
   activeFeature: FeatureId;
+  activeKind: DetectionKind | null;
   cameraMode: CameraMode;
   modelStatus: ModelStatus;
   stats: DemoStats;
 }) {
-  const ready = isStatsReady(activeFeature, cameraMode, modelStatus, stats);
-  const latency = ready && stats.latency > 0 ? Math.max(1, Math.round(stats.latency)) : null;
+  const ready = isReady(activeFeature, cameraMode, modelStatus, stats);
+  const latency =
+    ready && stats.latency > 0 ? Math.max(1, Math.round(stats.latency)) : null;
+
+  let rows: string[];
+  if (activeFeature === "live") {
+    rows = [
+      "Raw webcam stream",
+      "No processing applied",
+      "Runs locally in this browser",
+    ];
+  } else if (activeFeature === "health") {
+    rows = [
+      "Edge count + scene delta",
+      "Heuristic analysis",
+      "Runs locally in this browser",
+    ];
+  } else {
+    const statusRow =
+      latency !== null ? `${latency} ms latency` : "Measuring latency…";
+    rows =
+      activeKind === "object"
+        ? [
+            "On-device detection",
+            statusRow,
+            "Stable ID tracking",
+            "Runs locally in this browser",
+          ]
+        : ["On-device detection", statusRow, "Runs locally in this browser"];
+  }
 
   return (
-    <section aria-label="Model and engine" className={CARD}>
+    <section aria-label="Processing" className={CARD}>
       <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
-        Model &amp; engine
+        Processing
       </h2>
 
-      <dl className="mt-2.5 divide-y divide-[#EEF1ED] text-[14px] text-[#2B302B]">
-        <div className="py-3.5">
-          <dt className="sr-only">Models</dt>
-          <dd>EfficientDet-Lite0 + BlazeFace</dd>
-        </div>
-        <div className="py-3.5">
-          <dt className="sr-only">Inference latency</dt>
-          <dd className="tabular-nums">
-            {latency !== null ? `${latency} ms latency` : "Measuring latency…"}
-          </dd>
-        </div>
-        <div className="py-3.5">
-          <dt className="sr-only">Processing location</dt>
-          <dd>On-device processing</dd>
-        </div>
-      </dl>
+      <ul className="mt-2.5 divide-y divide-[#EEF1ED] text-[14px] text-[#2B302B]">
+        {rows.map((row) => (
+          <li key={row} className="py-3.5 tabular-nums">
+            {row}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

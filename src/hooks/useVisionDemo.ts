@@ -8,13 +8,39 @@ import {
   type Detection,
 } from "@mediapipe/tasks-vision";
 
-import { drawScene, formatLabel, type SceneSnapshot } from "@/lib/detection";
 import {
-  getFeature,
+  detectionCenterInDisplay,
+  drawScene,
+  formatLabel,
+  type RoiOverlay,
+  type RoiRect,
+  type SceneSnapshot,
+} from "@/lib/detection";
+import {
+  ALL_CLASS_LABELS,
   kindForFeature,
+  modeEventText,
+  type ActiveMode,
   type DetectionKind,
+  type FaceMode,
   type FeatureId,
+  type ModelId,
+  type ObjectMode,
+  type RoiModel,
 } from "@/lib/features";
+import {
+  HEALTH_HEIGHT,
+  HEALTH_WIDTH,
+  analyzeHealthPixels,
+  compareHealthFrames,
+  type HealthFrame,
+  type HealthRawStatus,
+} from "@/lib/health";
+import {
+  BotSortTracker,
+  formatTrackId,
+  type TrackedDetection,
+} from "@/lib/tracker";
 
 const MP_VERSION = "1.5.0";
 const MP_WASM_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}/wasm`;
@@ -28,9 +54,16 @@ const MAX_CANVAS_DPR = 2;
 const CAMERA_WAITING_HINT_MS = 4000;
 const EVENT_COOLDOWN_MS = 12000;
 
+const MAX_ROIS = 8;
+const MIN_ROI_SIZE = 0.03;
+
+const HEALTH_INTERVAL_MS = 250;
+const HEALTH_ALERT_SUSTAIN = 3;
+const HEALTH_RECOVER_SAMPLES = 2;
+
 export type CameraMode = "requesting" | "live" | "error";
 export type ModelStatus = "loading" | "ready" | "error";
-export type EventTone = "green" | "amber";
+export type EventTone = "green" | "amber" | "red";
 
 export interface DetectionLabel {
   label: string;
@@ -44,10 +77,6 @@ export interface DemoStats {
   peopleCount: number;
   latency: number;
   fps: number;
-  avgConfidence: number;
-  high: number;
-  medium: number;
-  low: number;
 }
 
 export interface DemoEvent {
@@ -57,6 +86,22 @@ export interface DemoEvent {
   time: string;
 }
 
+export interface StreamInfo {
+  width: number;
+  height: number;
+}
+
+export type HealthStatus = "calibrating" | HealthRawStatus;
+
+export interface HealthState {
+  status: HealthStatus;
+  edgeCount: number;
+  baselineEdges: number;
+  brightness: number;
+  difference: number;
+  hasBaseline: boolean;
+}
+
 const EMPTY_STATS: DemoStats = {
   feature: null,
   count: 0,
@@ -64,38 +109,36 @@ const EMPTY_STATS: DemoStats = {
   peopleCount: 0,
   latency: 0,
   fps: 0,
-  avgConfidence: 0,
-  high: 0,
-  medium: 0,
-  low: 0,
+};
+
+const EMPTY_HEALTH: HealthState = {
+  status: "calibrating",
+  edgeCount: 0,
+  baselineEdges: 0,
+  brightness: 0,
+  difference: 0,
+  hasBaseline: false,
 };
 
 export function formatClock(date: Date): string {
   return date.toTimeString().slice(0, 8);
 }
 
+function clamp01(value: number): number {
+  return Math.max(0, Math.min(1, value));
+}
+
 function buildStats(
   feature: FeatureId,
+  kind: DetectionKind,
   detections: Detection[],
   latency: number,
   fps: number,
 ): DemoStats {
   const count = detections.length;
-  const scores = detections.map((detection) => detection.categories[0]?.score ?? 0);
-  const avgConfidence =
-    count > 0 ? scores.reduce((sum, score) => sum + score, 0) / count : 0;
-
-  let high = 0;
-  let medium = 0;
-  let low = 0;
-  for (const score of scores) {
-    if (score >= 0.65) high += 1;
-    else if (score >= 0.5) medium += 1;
-    else low += 1;
-  }
 
   let labels: DetectionLabel[] = [];
-  if (feature === "live") {
+  if (kind === "object") {
     const counts = new Map<string, number>();
     for (const detection of detections) {
       const label = detection.categories[0]?.categoryName;
@@ -117,10 +160,6 @@ function buildStats(
     peopleCount,
     latency,
     fps,
-    avgConfidence,
-    high,
-    medium,
-    low,
   };
 }
 
@@ -166,6 +205,29 @@ export interface VisionDemoController {
   activeFeature: FeatureId;
   selectFeature: (feature: FeatureId) => void;
 
+  objectMode: ObjectMode;
+  setObjectMode: (mode: ObjectMode) => void;
+  faceMode: FaceMode;
+  setFaceMode: (mode: FaceMode) => void;
+
+  enabledClasses: string[];
+  toggleClass: (label: string) => void;
+
+  roiModel: RoiModel;
+  setRoiModel: (model: RoiModel) => void;
+  rois: RoiRect[];
+  roiDrawing: boolean;
+  toggleRoiDrawing: () => void;
+  clearRois: () => void;
+  removeRoi: (id: number) => void;
+  beginRoiDraft: (x: number, y: number) => void;
+  updateRoiDraft: (x: number, y: number) => void;
+  endRoiDraft: () => void;
+  cancelRoiDraft: () => void;
+
+  health: HealthState;
+  resetHealthBaseline: () => void;
+
   stageRef: React.RefObject<HTMLDivElement | null>;
   videoRef: React.RefObject<HTMLVideoElement | null>;
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
@@ -178,9 +240,10 @@ export interface VisionDemoController {
   paused: boolean;
   togglePaused: () => void;
 
-  modelStatus: Record<FeatureId, ModelStatus>;
+  modelStatus: Record<ModelId, ModelStatus>;
   stats: DemoStats;
   events: DemoEvent[];
+  streamInfo: StreamInfo | null;
 
   enableCamera: () => void;
   retryModels: () => void;
@@ -188,28 +251,60 @@ export interface VisionDemoController {
 
 export function useVisionDemo(): VisionDemoController {
   const [activeFeature, setActiveFeature] = useState<FeatureId>("live");
+  const [objectMode, setObjectModeState] = useState<ObjectMode>("detect");
+  const [faceMode, setFaceModeState] = useState<FaceMode>("detect");
+  const [roiModel, setRoiModelState] = useState<RoiModel>("object");
+  const [rois, setRois] = useState<RoiRect[]>([]);
+  const [roiDrawing, setRoiDrawingState] = useState(true);
+  const [health, setHealth] = useState<HealthState>(EMPTY_HEALTH);
+  const [enabledClasses, setEnabledClasses] = useState<string[]>([
+    ...ALL_CLASS_LABELS,
+  ]);
+
   const [cameraMode, setCameraMode] = useState<CameraMode>("requesting");
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [cameraWaitingLong, setCameraWaitingLong] = useState(false);
   const [mirrorCameraState, setMirrorCameraState] = useState(true);
   const [pausedState, setPausedState] = useState(false);
-  const [modelStatus, setModelStatus] = useState<Record<FeatureId, ModelStatus>>({
-    live: "loading",
+  const [modelStatus, setModelStatus] = useState<Record<ModelId, ModelStatus>>({
+    object: "loading",
     face: "loading",
   });
   const [modelAttempt, setModelAttempt] = useState(0);
   const [stats, setStats] = useState<DemoStats>(EMPTY_STATS);
   const [events, setEvents] = useState<DemoEvent[]>([]);
+  const [streamInfo, setStreamInfo] = useState<StreamInfo | null>(null);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   const activeFeatureRef = useRef<FeatureId>("live");
+  const objectModeRef = useRef<ObjectMode>("detect");
+  const faceModeRef = useRef<FaceMode>("detect");
+  const roiModelRef = useRef<RoiModel>("object");
+  const roisRef = useRef<RoiRect[]>([]);
+  const roiDrawingRef = useRef(true);
+  const roiDraftRef = useRef<RoiRect | null>(null);
+  const roiDraftStartRef = useRef<{ x: number; y: number } | null>(null);
+  const nextRoiIdRef = useRef(1);
+
+  const healthRef = useRef<HealthState>(EMPTY_HEALTH);
+  const healthBaselineRef = useRef<HealthFrame | null>(null);
+  const healthPendingBaselineRef = useRef(false);
+  const healthCandidateRef = useRef<{
+    status: HealthRawStatus;
+    count: number;
+  } | null>(null);
+  const healthEverCapturedRef = useRef(false);
+
+  const enabledClassesRef = useRef<Set<string>>(new Set(ALL_CLASS_LABELS));
   const cameraModeRef = useRef<CameraMode>("requesting");
   const mirrorCameraRef = useRef(true);
   const pausedRef = useRef(false);
   const fpsResetRef = useRef(false);
+  const streamInfoRef = useRef<StreamInfo | null>(null);
+  const objectTrackerRef = useRef<BotSortTracker | null>(null);
 
   const streamRef = useRef<MediaStream | null>(null);
   const cameraAttemptRef = useRef(0);
@@ -245,6 +340,16 @@ export function useVisionDemo(): VisionDemoController {
     [],
   );
 
+  const resetVisualState = useCallback(() => {
+    eventCooldownRef.current.clear();
+    statsFeatureRef.current = null;
+    lastSceneRef.current = null;
+    fpsResetRef.current = true;
+    objectTrackerRef.current?.reset();
+    paintRef.current();
+    setStats(EMPTY_STATS);
+  }, []);
+
   const stopStream = useCallback(() => {
     const stream = streamRef.current;
     if (stream) {
@@ -268,6 +373,7 @@ export function useVisionDemo(): VisionDemoController {
   const clearVisualOutput = useCallback(() => {
     lastSceneRef.current = null;
     statsFeatureRef.current = null;
+    objectTrackerRef.current?.reset();
     paintRef.current();
     setStats(EMPTY_STATS);
   }, []);
@@ -286,6 +392,14 @@ export function useVisionDemo(): VisionDemoController {
       clearVisualOutput();
       pausedRef.current = false;
       setPausedState(false);
+      streamInfoRef.current = null;
+      setStreamInfo(null);
+      healthBaselineRef.current = null;
+      healthPendingBaselineRef.current = false;
+      healthCandidateRef.current = null;
+      healthEverCapturedRef.current = false;
+      healthRef.current = EMPTY_HEALTH;
+      setHealth(EMPTY_HEALTH);
       cameraModeRef.current = "requesting";
       setCameraMode("requesting");
       setCameraError(null);
@@ -376,6 +490,7 @@ export function useVisionDemo(): VisionDemoController {
         video.pause();
       } else {
         fpsResetRef.current = true;
+        objectTrackerRef.current?.reset();
         void video.play().catch(() => undefined);
       }
     }
@@ -399,26 +514,224 @@ export function useVisionDemo(): VisionDemoController {
       if (activeFeatureRef.current === feature) return;
 
       // The webcam stream is shared by every capability, so switching features
-      // only clears the overlay and swaps the model. getUserMedia is not called
+      // only resets the canvas and swaps the model. getUserMedia is not called
       // again and the live feed keeps running.
       activeFeatureRef.current = feature;
-      statsFeatureRef.current = null;
-      lastSceneRef.current = null;
-      paintRef.current();
+      resetVisualState();
       setActiveFeature(feature);
-      setStats(EMPTY_STATS);
-      pushEvents([
-        { tone: "amber", text: `${getFeature(feature).detectionLabel} enabled` },
-      ]);
+
+      if (feature === "roi") {
+        roiDraftRef.current = null;
+        roiDraftStartRef.current = null;
+      }
+
+      if (feature === "health") {
+        healthPendingBaselineRef.current = true;
+        healthCandidateRef.current = null;
+        healthRef.current = EMPTY_HEALTH;
+        setHealth(EMPTY_HEALTH);
+      }
+
+      const text =
+        feature === "live"
+          ? "Live Feed enabled"
+          : feature === "roi"
+            ? "ROI Detection enabled"
+            : feature === "health"
+              ? "Camera Health enabled"
+              : feature === "face"
+                ? "Face Detection enabled"
+                : "Object Detection enabled";
+      pushEvents([{ tone: "amber", text }]);
+    },
+    [pushEvents, resetVisualState],
+  );
+
+  const setObjectMode = useCallback(
+    (mode: ObjectMode) => {
+      if (objectModeRef.current === mode) return;
+      objectModeRef.current = mode;
+      setObjectModeState(mode);
+      if (activeFeatureRef.current === "object") {
+        resetVisualState();
+        pushEvents([{ tone: "amber", text: modeEventText("object", mode) }]);
+      }
+    },
+    [pushEvents, resetVisualState],
+  );
+
+  const setFaceMode = useCallback(
+    (mode: FaceMode) => {
+      if (faceModeRef.current === mode) return;
+      faceModeRef.current = mode;
+      setFaceModeState(mode);
+      if (activeFeatureRef.current === "face") {
+        resetVisualState();
+        pushEvents([{ tone: "amber", text: modeEventText("face", mode) }]);
+      }
+    },
+    [pushEvents, resetVisualState],
+  );
+
+  const setRoiModel = useCallback(
+    (model: RoiModel) => {
+      if (roiModelRef.current === model) return;
+      roiModelRef.current = model;
+      setRoiModelState(model);
+      if (activeFeatureRef.current === "roi") {
+        resetVisualState();
+        pushEvents([
+          {
+            tone: "amber",
+            text: `ROI model: ${model === "face" ? "Face Detection" : "Object Detection"}`,
+          },
+        ]);
+      }
+    },
+    [pushEvents, resetVisualState],
+  );
+
+  const toggleRoiDrawing = useCallback(() => {
+    const next = !roiDrawingRef.current;
+    roiDrawingRef.current = next;
+    setRoiDrawingState(next);
+    if (!next) {
+      roiDraftRef.current = null;
+      roiDraftStartRef.current = null;
+      paintRef.current();
+    }
+  }, []);
+
+  const beginRoiDraft = useCallback((x: number, y: number) => {
+    if (
+      activeFeatureRef.current !== "roi" ||
+      !roiDrawingRef.current ||
+      cameraModeRef.current !== "live"
+    ) {
+      return;
+    }
+    const sx = clamp01(x);
+    const sy = clamp01(y);
+    roiDraftStartRef.current = { x: sx, y: sy };
+    roiDraftRef.current = { id: 0, x: sx, y: sy, w: 0, h: 0 };
+    paintRef.current();
+  }, []);
+
+  const updateRoiDraft = useCallback((x: number, y: number) => {
+    const start = roiDraftStartRef.current;
+    if (!start || !roiDraftRef.current) return;
+    const cx = clamp01(x);
+    const cy = clamp01(y);
+    roiDraftRef.current = {
+      id: 0,
+      x: Math.min(start.x, cx),
+      y: Math.min(start.y, cy),
+      w: Math.abs(cx - start.x),
+      h: Math.abs(cy - start.y),
+    };
+    paintRef.current();
+  }, []);
+
+  const endRoiDraft = useCallback(() => {
+    const draft = roiDraftRef.current;
+    if (!draft) return;
+    roiDraftRef.current = null;
+    roiDraftStartRef.current = null;
+
+    if (draft.w < MIN_ROI_SIZE || draft.h < MIN_ROI_SIZE) {
+      paintRef.current();
+      return;
+    }
+
+    if (roisRef.current.length >= MAX_ROIS) {
+      paintRef.current();
+      pushEvents([{ tone: "amber", text: `Region limit reached (${MAX_ROIS})` }]);
+      return;
+    }
+
+    const id = nextRoiIdRef.current;
+    nextRoiIdRef.current += 1;
+    const next = [
+      ...roisRef.current,
+      { id, x: draft.x, y: draft.y, w: draft.w, h: draft.h },
+    ];
+    roisRef.current = next;
+    setRois(next);
+    eventCooldownRef.current.clear();
+    statsFeatureRef.current = null;
+    paintRef.current();
+    pushEvents([{ tone: "green", text: `ROI ${id} added` }]);
+  }, [pushEvents]);
+
+  const cancelRoiDraft = useCallback(() => {
+    roiDraftRef.current = null;
+    roiDraftStartRef.current = null;
+    paintRef.current();
+  }, []);
+
+  const removeRoi = useCallback(
+    (id: number) => {
+      const next = roisRef.current.filter((roi) => roi.id !== id);
+      if (next.length === roisRef.current.length) return;
+      roisRef.current = next;
+      setRois(next);
+      eventCooldownRef.current.clear();
+      statsFeatureRef.current = null;
+      paintRef.current();
+      pushEvents([{ tone: "amber", text: `ROI ${id} removed` }]);
     },
     [pushEvents],
   );
 
+  const clearRois = useCallback(() => {
+    if (roisRef.current.length === 0) return;
+    roisRef.current = [];
+    setRois([]);
+    roiDraftRef.current = null;
+    roiDraftStartRef.current = null;
+    nextRoiIdRef.current = 1;
+    objectTrackerRef.current?.reset();
+    eventCooldownRef.current.clear();
+    statsFeatureRef.current = null;
+    paintRef.current();
+    setStats(EMPTY_STATS);
+    pushEvents([{ tone: "amber", text: "All ROIs cleared" }]);
+  }, [pushEvents]);
+
+  const resetHealthBaseline = useCallback(() => {
+    healthPendingBaselineRef.current = true;
+    healthCandidateRef.current = null;
+    healthRef.current = EMPTY_HEALTH;
+    setHealth(EMPTY_HEALTH);
+  }, []);
+
+  const toggleClass = useCallback((label: string) => {
+    const next = new Set(enabledClassesRef.current);
+    if (next.has(label)) next.delete(label);
+    else next.add(label);
+    enabledClassesRef.current = next;
+    setEnabledClasses(ALL_CLASS_LABELS.filter((item) => next.has(item)));
+
+    const affectsActiveView =
+      (activeFeatureRef.current === "object" &&
+        objectModeRef.current === "detect") ||
+      (activeFeatureRef.current === "roi" && roiModelRef.current === "object");
+
+    if (affectsActiveView) {
+      objectTrackerRef.current?.pruneClasses(next);
+      statsFeatureRef.current = null;
+      lastSceneRef.current = null;
+      fpsResetRef.current = true;
+      paintRef.current();
+      setStats(EMPTY_STATS);
+    }
+  }, []);
+
   const retryModels = useCallback(() => {
-    setModelStatus({ live: "loading", face: "loading" });
+    setModelStatus({ object: "loading", face: "loading" });
     setStats(EMPTY_STATS);
     statsFeatureRef.current = null;
-    pushEvents([{ tone: "amber", text: "Reloading vision models" }]);
+    pushEvents([{ tone: "amber", text: "Reloading detection" }]);
     setModelAttempt((attempt) => attempt + 1);
   }, [pushEvents]);
 
@@ -445,7 +758,7 @@ export function useVisionDemo(): VisionDemoController {
       } catch (error) {
         console.error("Failed to initialise MediaPipe Vision.", error);
         if (!cancelled) {
-          setModelStatus({ live: "error", face: "error" });
+          setModelStatus({ object: "error", face: "error" });
         }
         return;
       }
@@ -453,7 +766,6 @@ export function useVisionDemo(): VisionDemoController {
       if (cancelled) return;
       let loadedAny = false;
 
-      // Object detection powers Live Feed, so load it first.
       try {
         const objectDetector = await createWithFallback((delegate) =>
           ObjectDetector.createFromOptions(vision, {
@@ -475,17 +787,16 @@ export function useVisionDemo(): VisionDemoController {
         created.push(objectDetector);
         objectDetectorRef.current = objectDetector;
         loadedAny = true;
-        setModelStatus((current) => ({ ...current, live: "ready" }));
+        setModelStatus((current) => ({ ...current, object: "ready" }));
       } catch (error) {
         console.error("Failed to load the object detection model.", error);
         if (!cancelled) {
-          setModelStatus((current) => ({ ...current, live: "error" }));
+          setModelStatus((current) => ({ ...current, object: "error" }));
         }
       }
 
       if (cancelled) return;
 
-      // BlazeFace is small, so preload it for an instant switch later.
       try {
         const faceDetector = await createWithFallback((delegate) =>
           FaceDetector.createFromOptions(vision, {
@@ -515,7 +826,7 @@ export function useVisionDemo(): VisionDemoController {
       }
 
       if (loadedAny && !cancelled) {
-        pushEvents([{ tone: "green", text: "Vision models loaded" }]);
+        pushEvents([{ tone: "green", text: "Detection ready" }]);
       }
     }
 
@@ -548,7 +859,25 @@ export function useVisionDemo(): VisionDemoController {
       if (size.width <= 0 || size.height <= 0) return;
       const context = canvas.getContext("2d");
       if (!context) return;
-      drawScene(context, size.width, size.height, lastSceneRef.current);
+
+      const feature = activeFeatureRef.current;
+      const roiOverlay: RoiOverlay | null =
+        feature === "roi"
+          ? {
+              rois: roisRef.current,
+              draft: roiDraftRef.current,
+              accent: roiModelRef.current === "face" ? "blue" : "green",
+            }
+          : null;
+
+      drawScene(
+        context,
+        size.width,
+        size.height,
+        lastSceneRef.current,
+        videoRef.current,
+        roiOverlay,
+      );
     };
 
     const resize = () => {
@@ -586,31 +915,182 @@ export function useVisionDemo(): VisionDemoController {
     };
   }, []);
 
-  // One requestAnimationFrame loop analyses live webcam frames for whichever
-  // capability is active. Work is capped at roughly 30 inferences per second.
+  // One requestAnimationFrame loop handles detection, ROI filtering, tracking
+  // and the model-free camera-health checks. Inference is capped near 30 fps;
+  // health sampling runs at 4 Hz.
   useEffect(() => {
     let animationFrame = 0;
     let cancelled = false;
     let lastProcessedAt = 0;
     let lastTimestamp = 0;
     let lastStatsAt = 0;
+    let lastHealthAt = 0;
     let framesInWindow = 0;
     let windowStart = performance.now();
     let currentFps = 0;
     let lastErrorLogAt = 0;
 
+    const analysisCanvas = document.createElement("canvas");
+    analysisCanvas.width = HEALTH_WIDTH;
+    analysisCanvas.height = HEALTH_HEIGHT;
+    const analysisContext = analysisCanvas.getContext("2d", {
+      willReadFrequently: true,
+    });
+
+    const getTracker = () => {
+      if (!objectTrackerRef.current) {
+        objectTrackerRef.current = new BotSortTracker();
+      }
+      return objectTrackerRef.current;
+    };
+
+    const ensureStreamInfo = (video: HTMLVideoElement) => {
+      const known = streamInfoRef.current;
+      if (
+        known &&
+        known.width === video.videoWidth &&
+        known.height === video.videoHeight
+      ) {
+        return;
+      }
+      const nextInfo = { width: video.videoWidth, height: video.videoHeight };
+      streamInfoRef.current = nextInfo;
+      setStreamInfo(nextInfo);
+    };
+
+    const runHealthSample = (video: HTMLVideoElement) => {
+      if (!analysisContext) return;
+      analysisContext.drawImage(video, 0, 0, HEALTH_WIDTH, HEALTH_HEIGHT);
+      const image = analysisContext.getImageData(
+        0,
+        0,
+        HEALTH_WIDTH,
+        HEALTH_HEIGHT,
+      );
+      const frame = analyzeHealthPixels(image.data, HEALTH_WIDTH, HEALTH_HEIGHT);
+      const baseline = healthBaselineRef.current;
+
+      if (!baseline || healthPendingBaselineRef.current) {
+        healthBaselineRef.current = frame;
+        healthPendingBaselineRef.current = false;
+        healthCandidateRef.current = null;
+        const next: HealthState = {
+          status: "normal",
+          edgeCount: frame.edgeCount,
+          baselineEdges: frame.edgeCount,
+          brightness: frame.brightness,
+          difference: 0,
+          hasBaseline: true,
+        };
+        healthRef.current = next;
+        setHealth(next);
+        pushEvents([
+          {
+            tone: "green",
+            text: healthEverCapturedRef.current
+              ? "Camera baseline reset"
+              : "Camera baseline captured",
+          },
+        ]);
+        healthEverCapturedRef.current = true;
+        return;
+      }
+
+      const comparison = compareHealthFrames(
+        baseline,
+        frame,
+        HEALTH_WIDTH,
+        HEALTH_HEIGHT,
+      );
+      const current = healthRef.current;
+      let status = current.status;
+      const raw = comparison.rawStatus;
+
+      if (raw === status) {
+        healthCandidateRef.current = null;
+      } else {
+        const candidate = healthCandidateRef.current;
+        if (candidate && candidate.status === raw) candidate.count += 1;
+        else healthCandidateRef.current = { status: raw, count: 1 };
+
+        const needed =
+          raw === "normal" ? HEALTH_RECOVER_SAMPLES : HEALTH_ALERT_SUSTAIN;
+        if ((healthCandidateRef.current?.count ?? 0) >= needed) {
+          const previous = status;
+          status = raw;
+          healthCandidateRef.current = null;
+          if (raw === "covered") {
+            pushEvents([{ tone: "red", text: "Camera covered" }]);
+          } else if (raw === "moved") {
+            pushEvents([{ tone: "red", text: "Camera moved" }]);
+          } else if (previous !== "normal" && previous !== "calibrating") {
+            pushEvents([{ tone: "green", text: "Camera view restored" }]);
+          }
+        }
+      }
+
+      const next: HealthState = {
+        status,
+        edgeCount: frame.edgeCount,
+        baselineEdges: baseline.edgeCount,
+        brightness: frame.brightness,
+        difference: comparison.difference,
+        hasBaseline: true,
+      };
+      healthRef.current = next;
+      setHealth(next);
+    };
+
+    const collectNewTrackEvents = (tracked: TrackedDetection[]) => {
+      const fresh: Array<{ tone: EventTone; text: string }> = [];
+      for (const detection of tracked) {
+        if (!detection.isNew) continue;
+        const label = detection.categories[0]?.categoryName ?? "object";
+        fresh.push({
+          tone: "green",
+          text: `${formatLabel(label)} tracked · ID ${formatTrackId(detection.trackId)}`,
+        });
+        if (fresh.length >= 2) break;
+      }
+      return fresh;
+    };
+
     const tick = (now: number) => {
       if (cancelled) return;
       animationFrame = requestAnimationFrame(tick);
-
       if (cameraModeRef.current !== "live" || pausedRef.current) return;
-      if (now - lastProcessedAt < LIVE_FRAME_INTERVAL_MS) return;
-
-      const video = videoRef.current;
-      if (!video || video.readyState < 2 || video.videoWidth === 0) return;
 
       const feature = activeFeatureRef.current;
-      const kind: DetectionKind = kindForFeature(feature);
+      const video = videoRef.current;
+
+      // Camera Health: no ML models, only edge count and frame comparison.
+      if (feature === "health") {
+        if (now - lastHealthAt < HEALTH_INTERVAL_MS) return;
+        if (!video || video.readyState < 2 || video.videoWidth === 0) return;
+        ensureStreamInfo(video);
+        lastHealthAt = now;
+        runHealthSample(video);
+        return;
+      }
+
+      if (now - lastProcessedAt < LIVE_FRAME_INTERVAL_MS) return;
+      if (!video || video.readyState < 2 || video.videoWidth === 0) return;
+      ensureStreamInfo(video);
+
+      // Live Feed is a clean pass-through: no model runs and no overlays draw.
+      if (feature === "live") {
+        lastProcessedAt = now;
+        return;
+      }
+
+      const roiModelNow = roiModelRef.current;
+      const kind = kindForFeature(feature, roiModelNow);
+      if (!kind) return;
+
+      let mode: ActiveMode = "detect";
+      if (feature === "object") mode = objectModeRef.current;
+      else if (feature === "face") mode = faceModeRef.current;
+
       const detector =
         kind === "face" ? faceDetectorRef.current : objectDetectorRef.current;
       if (!detector) return;
@@ -626,10 +1106,10 @@ export function useVisionDemo(): VisionDemoController {
       lastTimestamp = Math.max(now, lastTimestamp + 1);
 
       const startedAt = performance.now();
-      let detections: Detection[];
+      let allDetections: Detection[];
       try {
         const result = detector.detectForVideo(video, lastTimestamp);
-        detections = result.detections;
+        allDetections = result.detections;
       } catch (error) {
         if (now - lastErrorLogAt > 4000) {
           lastErrorLogAt = now;
@@ -639,14 +1119,83 @@ export function useVisionDemo(): VisionDemoController {
       }
       const latency = performance.now() - startedAt;
 
+      // Pick the detections this feature/mode should keep.
+      let targets: Array<Detection & { trackId?: number }> = [];
+      let newTrackEvents: Array<{ tone: EventTone; text: string }> = [];
+
+      if (feature === "roi") {
+        const activeRois = roisRef.current;
+        const size = canvasSizeRef.current;
+        if (activeRois.length > 0 && size.width > 0 && size.height > 0) {
+          const inRegions = allDetections.filter((detection) => {
+            const bbox = detection.boundingBox;
+            if (!bbox) return false;
+            if (
+              kind === "object" &&
+              !enabledClassesRef.current.has(
+                detection.categories[0]?.categoryName ?? "",
+              )
+            ) {
+              return false;
+            }
+            const center = detectionCenterInDisplay(
+              bbox,
+              size.width,
+              size.height,
+              video.videoWidth,
+              video.videoHeight,
+              mirrorCameraRef.current,
+            );
+            return activeRois.some(
+              (roi) =>
+                center.x >= roi.x &&
+                center.x <= roi.x + roi.w &&
+                center.y >= roi.y &&
+                center.y <= roi.y + roi.h,
+            );
+          });
+
+          if (kind === "object") {
+            const tracked = getTracker().update(inRegions, now / 1000);
+            targets = tracked;
+            newTrackEvents = collectNewTrackEvents(tracked);
+          } else {
+            targets = inRegions;
+          }
+        }
+      } else if (kind === "object") {
+        let filtered: Detection[];
+        if (mode === "detect") {
+          const enabled = enabledClassesRef.current;
+          filtered = allDetections.filter((detection) =>
+            enabled.has(detection.categories[0]?.categoryName ?? ""),
+          );
+        } else {
+          filtered = allDetections.filter(
+            (detection) => detection.categories[0]?.categoryName === "person",
+          );
+        }
+
+        const tracked = getTracker().update(filtered, now / 1000);
+        targets = tracked;
+        if (mode === "detect") {
+          newTrackEvents = collectNewTrackEvents(tracked);
+        }
+      } else {
+        targets = allDetections;
+      }
+
       lastSceneRef.current = {
         feature: kind,
-        detections,
+        mode,
+        detections: targets,
         sourceWidth: video.videoWidth,
         sourceHeight: video.videoHeight,
         mirrored: mirrorCameraRef.current,
       };
       paintRef.current();
+
+      if (newTrackEvents.length > 0) pushEvents(newTrackEvents);
 
       framesInWindow += 1;
       const elapsed = now - windowStart;
@@ -660,13 +1209,30 @@ export function useVisionDemo(): VisionDemoController {
       if (featureChanged || now - lastStatsAt >= STATS_INTERVAL_MS) {
         lastStatsAt = now;
         statsFeatureRef.current = feature;
-        const nextStats = buildStats(feature, detections, latency, currentFps);
+        const nextStats = buildStats(feature, kind, targets, latency, currentFps);
         setStats(nextStats);
 
-        // Log a small, readable stream of events from what is actually on screen.
+        // Event feed for aggregate / face detections. Object Detect and ROI
+        // object tracking publish "tracked · ID" events when new tracks appear.
         const cooldowns = eventCooldownRef.current;
         const fresh: Array<{ tone: EventTone; text: string }> = [];
-        if (kind === "object") {
+
+        if (kind === "face") {
+          if (targets.length > 0) {
+            const limit = Math.min(targets.length, 2);
+            for (let index = 0; index < limit; index += 1) {
+              const key = `face:${index}`;
+              const lastSeen = cooldowns.get(key);
+              if (lastSeen === undefined || now - lastSeen > EVENT_COOLDOWN_MS) {
+                cooldowns.set(key, now);
+                fresh.push({
+                  tone: "green",
+                  text: index === 0 ? "Face detected" : "Additional face detected",
+                });
+              }
+            }
+          }
+        } else if (feature === "object" && mode !== "detect") {
           for (const item of nextStats.labels.slice(0, 2)) {
             const key = `object:${item.label}`;
             const lastSeen = cooldowns.get(key);
@@ -678,20 +1244,8 @@ export function useVisionDemo(): VisionDemoController {
               });
             }
           }
-        } else if (detections.length > 0) {
-          const limit = Math.min(detections.length, 2);
-          for (let index = 0; index < limit; index += 1) {
-            const key = `face:${index}`;
-            const lastSeen = cooldowns.get(key);
-            if (lastSeen === undefined || now - lastSeen > EVENT_COOLDOWN_MS) {
-              cooldowns.set(key, now);
-              fresh.push({
-                tone: "green",
-                text: index === 0 ? "Face detected" : "Additional face detected",
-              });
-            }
-          }
         }
+
         if (fresh.length > 0) pushEvents(fresh);
       }
     };
@@ -707,6 +1261,25 @@ export function useVisionDemo(): VisionDemoController {
   return {
     activeFeature,
     selectFeature,
+    objectMode,
+    setObjectMode,
+    faceMode,
+    setFaceMode,
+    enabledClasses,
+    toggleClass,
+    roiModel,
+    setRoiModel,
+    rois,
+    roiDrawing,
+    toggleRoiDrawing,
+    clearRois,
+    removeRoi,
+    beginRoiDraft,
+    updateRoiDraft,
+    endRoiDraft,
+    cancelRoiDraft,
+    health,
+    resetHealthBaseline,
     stageRef,
     videoRef,
     canvasRef,
@@ -720,6 +1293,7 @@ export function useVisionDemo(): VisionDemoController {
     modelStatus,
     stats,
     events,
+    streamInfo,
     enableCamera,
     retryModels,
   };

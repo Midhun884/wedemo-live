@@ -1,32 +1,158 @@
-export type FeatureId = "live" | "face";
+export type FeatureId = "live" | "object" | "face" | "roi" | "health";
+export type ModelId = "object" | "face";
 export type DetectionKind = "object" | "face";
+export type RoiModel = "object" | "face";
+
+export type ObjectMode = "detect" | "blur" | "pixelate" | "empty";
+export type FaceMode = "detect" | "blur" | "pixelate" | "count";
+export type ActiveMode = "pass" | ObjectMode | FaceMode;
 
 export interface FeatureMeta {
   id: FeatureId;
-  /** Label shown in the navigation rail. */
   name: string;
-  /** Capability shown while the feature is running. */
   detectionLabel: string;
-  engine: string;
-  emptyHint: string;
 }
 
 export const FEATURES: readonly FeatureMeta[] = [
   {
     id: "live",
     name: "Live Feed",
+    detectionLabel: "Live Feed",
+  },
+  {
+    id: "object",
+    name: "Object Detection",
     detectionLabel: "Object Detection",
-    engine: "EfficientDet-Lite0",
-    emptyHint: "Point the webcam at people or everyday objects",
   },
   {
     id: "face",
     name: "Face Detection",
     detectionLabel: "Face Detection",
-    engine: "BlazeFace",
-    emptyHint: "Ask someone to look toward the camera",
+  },
+  {
+    id: "roi",
+    name: "ROI Detection",
+    detectionLabel: "ROI Detection",
+  },
+  {
+    id: "health",
+    name: "Camera Health",
+    detectionLabel: "Camera Health",
   },
 ] as const;
+
+export interface RoiModelMeta {
+  id: RoiModel;
+  label: string;
+  shortLabel: string;
+}
+
+export const ROI_MODELS: readonly RoiModelMeta[] = [
+  {
+    id: "object",
+    label: "Object Detection",
+    shortLabel: "Object",
+  },
+  {
+    id: "face",
+    label: "Face Detection",
+    shortLabel: "Face",
+  },
+] as const;
+
+export interface ModeMeta<T extends string> {
+  id: T;
+  label: string;
+  title: string;
+  description: string;
+}
+
+export const OBJECT_MODES: readonly ModeMeta<ObjectMode>[] = [
+  {
+    id: "detect",
+    label: "Detect",
+    title: "Object detection",
+    description:
+      "Draw boxes for enabled classes, with a class name and a stable track ID on every object.",
+  },
+  {
+    id: "blur",
+    label: "Blur",
+    title: "Person blur",
+    description:
+      "Blur detected people in the live feed for privacy, with no boxes or labels.",
+  },
+  {
+    id: "pixelate",
+    label: "Pixelate",
+    title: "Person pixelate",
+    description:
+      "Pixelate detected people in the live feed, with no boxes or labels.",
+  },
+  {
+    id: "empty",
+    label: "Empty",
+    title: "Person empty",
+    description:
+      "Fill detected people with nearby background so they disappear from the feed.",
+  },
+] as const;
+
+export const FACE_MODES: readonly ModeMeta<FaceMode>[] = [
+  {
+    id: "detect",
+    label: "Detect",
+    title: "Face detection",
+    description:
+      "Draw a box, six landmarks and a label on every detected face.",
+  },
+  {
+    id: "blur",
+    label: "Blur",
+    title: "Face blur",
+    description:
+      "Soften every detected face in the live feed for privacy, with no boxes or labels.",
+  },
+  {
+    id: "pixelate",
+    label: "Pixelate",
+    title: "Face pixelate",
+    description:
+      "Pixelate every detected face in the live feed, with no boxes or labels.",
+  },
+  {
+    id: "count",
+    label: "Count",
+    title: "Face count",
+    description:
+      "Draw a box with a running count number on every detected face.",
+  },
+] as const;
+
+export interface ClassOption {
+  label: string;
+  display: string;
+}
+
+/** Common COCO classes exposed in the Object Detection class filter. */
+export const CLASS_OPTIONS: readonly ClassOption[] = [
+  { label: "person", display: "Person" },
+  { label: "laptop", display: "Laptop" },
+  { label: "cell phone", display: "Cell phone" },
+  { label: "cup", display: "Cup" },
+  { label: "bottle", display: "Bottle" },
+  { label: "chair", display: "Chair" },
+  { label: "backpack", display: "Backpack" },
+  { label: "book", display: "Book" },
+  { label: "potted plant", display: "Potted plant" },
+  { label: "tv", display: "TV" },
+  { label: "keyboard", display: "Keyboard" },
+  { label: "mouse", display: "Mouse" },
+] as const;
+
+export const ALL_CLASS_LABELS: readonly string[] = CLASS_OPTIONS.map(
+  (option) => option.label,
+);
 
 export type PlannedIcon =
   | "timer"
@@ -71,6 +197,73 @@ export function getFeature(id: FeatureId): FeatureMeta {
   return FEATURES.find((feature) => feature.id === id) ?? FEATURES[0];
 }
 
-export function kindForFeature(id: FeatureId): DetectionKind {
+export function modelForFeature(
+  id: FeatureId,
+  roiModel: RoiModel = "object",
+): ModelId {
+  if (id === "face") return "face";
+  if (id === "roi") return roiModel === "face" ? "face" : "object";
+  return "object";
+}
+
+export function kindForFeature(
+  id: FeatureId,
+  roiModel: RoiModel = "object",
+): DetectionKind | null {
+  if (id === "live" || id === "health") return null;
+  if (id === "roi") return roiModel === "face" ? "face" : "object";
   return id === "face" ? "face" : "object";
+}
+
+export function roiModelMeta(model: RoiModel): RoiModelMeta {
+  return ROI_MODELS.find((item) => item.id === model) ?? ROI_MODELS[0];
+}
+
+export function isProcessedMode(
+  kind: DetectionKind | null,
+  mode: ActiveMode,
+): boolean {
+  if (!kind) return false;
+  return mode === "blur" || mode === "pixelate" || mode === "empty";
+}
+
+export function modeMetaFor(
+  kind: DetectionKind,
+  mode: ActiveMode,
+): ModeMeta<string> {
+  if (kind === "face") {
+    return (
+      FACE_MODES.find((item) => item.id === mode) ?? FACE_MODES[0]
+    );
+  }
+  return OBJECT_MODES.find((item) => item.id === mode) ?? OBJECT_MODES[0];
+}
+
+export function modeEventText(
+  kind: DetectionKind,
+  mode: ActiveMode,
+): string {
+  if (kind === "face") {
+    switch (mode) {
+      case "blur":
+        return "Face Blur enabled";
+      case "pixelate":
+        return "Face Pixelate enabled";
+      case "count":
+        return "Face Count enabled";
+      default:
+        return "Face Detection enabled";
+    }
+  }
+
+  switch (mode) {
+    case "blur":
+      return "Person Blur enabled";
+    case "pixelate":
+      return "Person Pixelate enabled";
+    case "empty":
+      return "Person Empty enabled";
+    default:
+      return "Object Detection enabled";
+  }
 }

@@ -11,16 +11,26 @@ import {
   X,
 } from "@phosphor-icons/react";
 
-import { useVisionDemo } from "@/hooks/useVisionDemo";
-import type { FeatureId } from "@/lib/features";
+import {
+  useVisionDemo,
+  type ModelStatus,
+} from "@/hooks/useVisionDemo";
+import {
+  kindForFeature,
+  type ActiveMode,
+  type FeatureId,
+} from "@/lib/features";
 import { AppSidebar } from "./AppSidebar";
 import { CameraCard } from "./CameraCard";
 import {
-  ConfidenceCard,
+  ActiveModeCard,
+  ClassesCard,
   FrameCountCard,
+  HealthStatusCard,
   LiveDetectionsCard,
   ModelEngineCard,
   RecentEventsCard,
+  RegionsCard,
 } from "./InsightCards";
 
 type Popover = "notifications" | "settings" | null;
@@ -32,6 +42,25 @@ export function JeztDemo() {
   const {
     activeFeature,
     selectFeature,
+    objectMode,
+    setObjectMode,
+    faceMode,
+    setFaceMode,
+    enabledClasses,
+    toggleClass,
+    roiModel,
+    setRoiModel,
+    rois,
+    roiDrawing,
+    toggleRoiDrawing,
+    clearRois,
+    removeRoi,
+    beginRoiDraft,
+    updateRoiDraft,
+    endRoiDraft,
+    cancelRoiDraft,
+    health,
+    resetHealthBaseline,
     stageRef,
     videoRef,
     canvasRef,
@@ -45,9 +74,24 @@ export function JeztDemo() {
     modelStatus,
     stats,
     events,
+    streamInfo,
     enableCamera,
     retryModels,
   } = useVisionDemo();
+
+  const activeKind = kindForFeature(activeFeature, roiModel);
+  const activeMode: ActiveMode =
+    activeFeature === "object"
+      ? objectMode
+      : activeFeature === "face"
+        ? faceMode
+        : activeFeature === "roi"
+          ? "detect"
+          : "pass";
+  const activeModelStatus: ModelStatus =
+    activeKind === null
+      ? "ready"
+      : modelStatus[activeKind === "face" ? "face" : "object"];
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -90,8 +134,6 @@ export function JeztDemo() {
     setMobileNavOpen(false);
   };
 
-  const activeModelStatus = modelStatus[activeFeature];
-
   return (
     <div className="flex h-dvh overflow-hidden bg-[#F3F5F2] font-sans text-[#1C1F1C]">
       {/* Mobile drawer backdrop */}
@@ -116,6 +158,8 @@ export function JeztDemo() {
           activeFeature={activeFeature}
           query={query}
           modelStatus={modelStatus}
+          roiModel={roiModel}
+          healthStatus={health.status}
           cameraMode={cameraMode}
           stats={stats}
           paused={paused}
@@ -277,9 +321,11 @@ export function JeztDemo() {
                         <span
                           aria-hidden="true"
                           className={`h-[9px] w-[9px] shrink-0 rounded-[3px] ${
-                            event.tone === "amber"
-                              ? "bg-[#F3B63F]"
-                              : "bg-[#69C43A]"
+                            event.tone === "red"
+                              ? "bg-[#E5484D]"
+                              : event.tone === "amber"
+                                ? "bg-[#F3B63F]"
+                                : "bg-[#69C43A]"
                           }`}
                         />
                         <span className="min-w-0 flex-1 truncate text-[13px] text-[#2B302B]">
@@ -361,6 +407,22 @@ export function JeztDemo() {
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_304px]">
               <CameraCard
                 activeFeature={activeFeature}
+                activeKind={activeKind}
+                activeMode={activeMode}
+                objectMode={objectMode}
+                faceMode={faceMode}
+                roiModel={roiModel}
+                roiDrawing={roiDrawing}
+                roisCount={rois.length}
+                onSelectObjectMode={setObjectMode}
+                onSelectFaceMode={setFaceMode}
+                onSelectRoiModel={setRoiModel}
+                onToggleRoiDrawing={toggleRoiDrawing}
+                onClearRois={clearRois}
+                beginRoiDraft={beginRoiDraft}
+                updateRoiDraft={updateRoiDraft}
+                endRoiDraft={endRoiDraft}
+                cancelRoiDraft={cancelRoiDraft}
                 stageRef={stageRef}
                 videoRef={videoRef}
                 canvasRef={canvasRef}
@@ -371,6 +433,7 @@ export function JeztDemo() {
                 paused={paused}
                 modelStatus={activeModelStatus}
                 stats={stats}
+                healthStatus={health.status}
                 onEnableCamera={enableCamera}
                 onRetryModels={retryModels}
                 onResume={togglePaused}
@@ -379,29 +442,62 @@ export function JeztDemo() {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:flex xl:flex-col">
                 <LiveDetectionsCard
                   activeFeature={activeFeature}
+                  activeMode={activeMode}
+                  roiModel={roiModel}
+                  roisCount={rois.length}
                   cameraMode={cameraMode}
                   modelStatus={activeModelStatus}
                   stats={stats}
+                  enabledClassesCount={enabledClasses.length}
+                  health={health}
                 />
                 <RecentEventsCard events={events} />
+                {activeFeature === "object" ? (
+                  <div className="sm:col-span-2 xl:col-span-1">
+                    <ClassesCard
+                      enabledClasses={enabledClasses}
+                      objectMode={objectMode}
+                      onToggleClass={toggleClass}
+                    />
+                  </div>
+                ) : null}
+                {activeFeature === "roi" ? (
+                  <div className="sm:col-span-2 xl:col-span-1">
+                    <RegionsCard
+                      rois={rois}
+                      roiModel={roiModel}
+                      roiDrawing={roiDrawing}
+                      onRemoveRoi={removeRoi}
+                    />
+                  </div>
+                ) : null}
               </div>
             </div>
 
             <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
               <FrameCountCard
                 activeFeature={activeFeature}
+                activeMode={activeMode}
+                roiModel={roiModel}
+                roisCount={rois.length}
                 cameraMode={cameraMode}
                 modelStatus={activeModelStatus}
                 stats={stats}
+                streamInfo={streamInfo}
+                health={health}
               />
-              <ConfidenceCard
-                activeFeature={activeFeature}
-                cameraMode={cameraMode}
-                modelStatus={activeModelStatus}
-                stats={stats}
-              />
+              {activeFeature === "health" ? (
+                <HealthStatusCard health={health} onReset={resetHealthBaseline} />
+              ) : (
+                <ActiveModeCard
+                  activeFeature={activeFeature}
+                  activeMode={activeMode}
+                  roiModel={roiModel}
+                />
+              )}
               <ModelEngineCard
                 activeFeature={activeFeature}
+                activeKind={activeKind}
                 cameraMode={cameraMode}
                 modelStatus={activeModelStatus}
                 stats={stats}

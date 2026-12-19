@@ -1,10 +1,31 @@
 import type { BoundingBox, Detection } from "@mediapipe/tasks-vision";
 
-import type { DetectionKind } from "./features";
+import {
+  isProcessedMode,
+  type ActiveMode,
+  type DetectionKind,
+} from "./features";
+import { formatTrackId, type TrackedDetection } from "./tracker";
+
+export interface RoiRect {
+  id: number;
+  /** Normalized to the displayed camera viewport (0..1). */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface RoiOverlay {
+  rois: RoiRect[];
+  draft: RoiRect | null;
+  accent: "green" | "blue";
+}
 
 export interface SceneSnapshot {
   feature: DetectionKind;
-  detections: Detection[];
+  mode: ActiveMode;
+  detections: Array<Detection & { trackId?: number }>;
   sourceWidth: number;
   sourceHeight: number;
   mirrored: boolean;
@@ -15,7 +36,14 @@ const LABEL_BG = "rgba(233, 247, 224, 0.97)";
 const LABEL_TEXT = "#2D7A17";
 const LABEL_RADIUS = 5;
 
+// Face overlays use blue boxes with red landmark dots.
+const FACE_BOX_BLUE = "#3B82F6";
+const FACE_LABEL_BG = "rgba(228, 240, 255, 0.97)";
+const FACE_LABEL_TEXT = "#1D5FBF";
+const FACE_POINT_RED = "#EF4444";
+
 let cachedFontFamily: string | null = null;
+let pixelBuffer: HTMLCanvasElement | null = null;
 
 function labelFont(fontPx: number): string {
   if (!cachedFontFamily) {
@@ -82,6 +110,33 @@ function mapBox(
   };
 }
 
+/**
+ * Map a detection's bounding-box centre into normalized display coordinates
+ * (0..1 on each axis), matching the cover-fit and mirroring used on the canvas.
+ * ROI filtering uses the same coordinate space as drawn ROI rectangles.
+ */
+export function detectionCenterInDisplay(
+  bbox: BoundingBox,
+  canvasWidth: number,
+  canvasHeight: number,
+  sourceWidth: number,
+  sourceHeight: number,
+  mirrored: boolean,
+): { x: number; y: number } {
+  if (canvasWidth <= 0 || canvasHeight <= 0 || sourceWidth <= 0 || sourceHeight <= 0) {
+    return { x: 0.5, y: 0.5 };
+  }
+  const map = getCoverMap(canvasWidth, canvasHeight, sourceWidth, sourceHeight);
+  const centerX =
+    map.offsetX + (bbox.originX + bbox.width / 2) * map.scale;
+  const centerY =
+    map.offsetY + (bbox.originY + bbox.height / 2) * map.scale;
+  return {
+    x: (mirrored ? canvasWidth - centerX : centerX) / canvasWidth,
+    y: centerY / canvasHeight,
+  };
+}
+
 function mapPoint(
   x: number,
   y: number,
@@ -127,6 +182,7 @@ function drawLabel(
   anchorY: number,
   canvasWidth: number,
   canvasHeight: number,
+  palette: "green" | "blue" = "green",
 ) {
   // Shrink labels slightly on phone-sized feeds so dense scenes stay readable.
   const compact = canvasWidth < 520;
@@ -150,10 +206,10 @@ function drawLabel(
       : Math.max(6, Math.min(anchorY + offset, canvasHeight - height - 6));
 
   roundedRectPath(context, x, y, pillWidth, height, LABEL_RADIUS);
-  context.fillStyle = LABEL_BG;
+  context.fillStyle = palette === "blue" ? FACE_LABEL_BG : LABEL_BG;
   context.fill();
 
-  context.fillStyle = LABEL_TEXT;
+  context.fillStyle = palette === "blue" ? FACE_LABEL_TEXT : LABEL_TEXT;
   context.textBaseline = "middle";
   context.font = labelFont(fontPx);
   context.fillText(text, x + padX, y + height / 2 + 0.5);
@@ -165,7 +221,7 @@ function boundingArea(detection: Detection): number {
   return box ? box.width * box.height : 0;
 }
 
-function drawObjectDetections(
+function drawObjectOverlay(
   context: CanvasRenderingContext2D,
   canvasWidth: number,
   canvasHeight: number,
@@ -179,10 +235,15 @@ function drawObjectDetections(
       const bbox = detection.boundingBox;
       const category = detection.categories[0];
       if (!bbox || !category) return [];
+      const trackId = (detection as TrackedDetection).trackId;
+      const baseLabel = formatLabel(category.categoryName || "object");
       return [
         {
           rect: mapBox(bbox, canvasWidth, map, scene.mirrored),
-          label: `${formatLabel(category.categoryName || "object")} ${Math.round(category.score * 100)}%`,
+          label:
+            typeof trackId === "number"
+              ? `${baseLabel} · ID ${formatTrackId(trackId)}`
+              : baseLabel,
         },
       ];
     });
@@ -216,7 +277,7 @@ function drawObjectDetections(
   }
 }
 
-function drawFaceDetections(
+function drawFaceOverlay(
   context: CanvasRenderingContext2D,
   canvasWidth: number,
   canvasHeight: number,
@@ -229,7 +290,6 @@ function drawFaceDetections(
     .flatMap((detection) => {
       const bbox = detection.boundingBox;
       if (!bbox) return [];
-      const category = detection.categories[0];
       const points = detection.keypoints
         .slice(0, 6)
         .map((keypoint) =>
@@ -247,7 +307,6 @@ function drawFaceDetections(
         {
           rect: mapBox(bbox, canvasWidth, map, scene.mirrored),
           points,
-          label: `Face ${Math.round((category?.score ?? 1) * 100)}%`,
         },
       ];
     });
@@ -263,35 +322,20 @@ function drawFaceDetections(
       face.rect.height,
       12,
     );
-    context.strokeStyle = BOX_GREEN;
+    context.strokeStyle = FACE_BOX_BLUE;
     context.lineWidth = 2;
     context.lineJoin = "round";
     context.stroke();
 
-    if (face.points.length < 2) continue;
+    if (face.points.length === 0) continue;
 
     const scale = Math.max(0.7, Math.min(1.15, face.rect.width / 160));
 
-    context.save();
-    context.lineCap = "round";
-    context.strokeStyle = "rgba(255, 255, 255, 0.9)";
-    context.lineWidth = 1.75;
-    context.beginPath();
-    context.moveTo(face.points[0].x, face.points[0].y);
-    context.lineTo(face.points[1].x, face.points[1].y);
-    context.stroke();
-    if (face.points.length >= 4) {
-      context.beginPath();
-      context.moveTo(face.points[2].x, face.points[2].y);
-      context.lineTo(face.points[3].x, face.points[3].y);
-      context.stroke();
-    }
-    context.restore();
-
+    // Keep the landmark dots, with no connecting lines.
     for (const [index, point] of face.points.entries()) {
       const isEye = index < 2;
       const outerRadius = (isEye ? 5.8 : 4.8) * scale;
-      const innerRadius = (isEye ? 3.3 : 2.7) * scale;
+      const innerRadius = (isEye ? 3.4 : 2.8) * scale;
 
       context.beginPath();
       context.arc(point.x, point.y, outerRadius, 0, Math.PI * 2);
@@ -300,7 +344,7 @@ function drawFaceDetections(
 
       context.beginPath();
       context.arc(point.x, point.y, innerRadius, 0, Math.PI * 2);
-      context.fillStyle = BOX_GREEN;
+      context.fillStyle = FACE_POINT_RED;
       context.fill();
     }
   }
@@ -309,13 +353,365 @@ function drawFaceDetections(
     if (face.rect.width < 4 || face.rect.height < 4) continue;
     drawLabel(
       context,
-      face.label,
+      "Face",
       face.rect.x,
       face.rect.y,
       canvasWidth,
       canvasHeight,
+      "blue",
     );
   }
+}
+
+// Count mode: one box per face, numbered left to right in the displayed feed.
+function drawNumberedFaceOverlay(
+  context: CanvasRenderingContext2D,
+  canvasWidth: number,
+  canvasHeight: number,
+  map: CoverMap,
+  scene: SceneSnapshot,
+) {
+  const mapped = scene.detections
+    .filter((detection) => detection.boundingBox)
+    .flatMap((detection) => {
+      const bbox = detection.boundingBox;
+      if (!bbox) return [];
+      return [mapBox(bbox, canvasWidth, map, scene.mirrored)];
+    })
+    .filter((rect) => rect.width >= 4 && rect.height >= 4)
+    .sort((a, b) => a.x - b.x || a.y - b.y);
+
+  for (const rect of mapped) {
+    roundedRectPath(context, rect.x, rect.y, rect.width, rect.height, 12);
+    context.strokeStyle = FACE_BOX_BLUE;
+    context.lineWidth = 2;
+    context.lineJoin = "round";
+    context.stroke();
+  }
+
+  // Numbers are painted after every box so no stroke can cross a label.
+  mapped.forEach((rect, index) => {
+    drawLabel(
+      context,
+      String(index + 1),
+      rect.x,
+      rect.y,
+      canvasWidth,
+      canvasHeight,
+      "blue",
+    );
+  });
+}
+
+function expandRect(rect: Rect, padding: number): Rect {
+  return {
+    x: rect.x - padding,
+    y: rect.y - padding,
+    width: rect.width + padding * 2,
+    height: rect.height + padding * 2,
+  };
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+function withSceneSpace(
+  context: CanvasRenderingContext2D,
+  canvasWidth: number,
+  mirrored: boolean,
+  draw: () => void,
+) {
+  context.save();
+  if (mirrored) {
+    context.translate(canvasWidth, 0);
+    context.scale(-1, 1);
+  }
+  draw();
+  context.restore();
+}
+
+function drawProcessedFrame(
+  context: CanvasRenderingContext2D,
+  canvasWidth: number,
+  canvasHeight: number,
+  map: CoverMap,
+  scene: SceneSnapshot,
+  video: HTMLVideoElement,
+) {
+  // 1. Paint the current webcam frame onto the canvas in cover-fit space.
+  withSceneSpace(context, canvasWidth, scene.mirrored, () => {
+    context.drawImage(
+      video,
+      map.offsetX,
+      map.offsetY,
+      scene.sourceWidth * map.scale,
+      scene.sourceHeight * map.scale,
+    );
+  });
+
+  const regions = scene.detections
+    .filter((detection) => detection.boundingBox)
+    .sort((a, b) => boundingArea(b) - boundingArea(a))
+    .flatMap((detection) => {
+      const bbox = detection.boundingBox;
+      if (!bbox) return [];
+      return [mapBox(bbox, canvasWidth, map, false)];
+    });
+
+  for (const rect of regions) {
+    if (rect.width < 6 || rect.height < 6) continue;
+    if (scene.mode === "blur") {
+      blurRegion(context, video, canvasWidth, map, scene, rect);
+    } else if (scene.mode === "pixelate") {
+      pixelateRegion(context, video, canvasWidth, map, scene, rect);
+    } else if (scene.mode === "empty" && scene.feature === "object") {
+      emptyRegion(context, video, canvasWidth, map, scene, rect);
+    }
+  }
+}
+
+// Draw a blurred copy of a nearby region over the detection box.
+function blurRegion(
+  context: CanvasRenderingContext2D,
+  video: HTMLVideoElement,
+  canvasWidth: number,
+  map: CoverMap,
+  scene: SceneSnapshot,
+  rawRect: Rect,
+) {
+  const rect = expandRect(rawRect, 2);
+  const pad = Math.max(12, Math.min(34, Math.min(rect.width, rect.height) * 0.14));
+  const expanded = expandRect(rect, pad);
+
+  const sx = clamp((expanded.x - map.offsetX) / map.scale, 0, scene.sourceWidth);
+  const sy = clamp((expanded.y - map.offsetY) / map.scale, 0, scene.sourceHeight);
+  const sx2 = clamp(
+    (expanded.x + expanded.width - map.offsetX) / map.scale,
+    0,
+    scene.sourceWidth,
+  );
+  const sy2 = clamp(
+    (expanded.y + expanded.height - map.offsetY) / map.scale,
+    0,
+    scene.sourceHeight,
+  );
+  const sw = sx2 - sx;
+  const sh = sy2 - sy;
+  if (sw < 2 || sh < 2) return;
+
+  const dx = map.offsetX + sx * map.scale;
+  const dy = map.offsetY + sy * map.scale;
+  const blurPx = Math.max(8, Math.min(24, Math.min(rect.width, rect.height) / 8));
+
+  withSceneSpace(context, canvasWidth, scene.mirrored, () => {
+    roundedRectPath(
+      context,
+      rect.x,
+      rect.y,
+      rect.width,
+      rect.height,
+      Math.min(16, rect.width * 0.14, rect.height * 0.14),
+    );
+    context.clip();
+    context.filter = `blur(${blurPx}px)`;
+    context.drawImage(
+      video,
+      sx,
+      sy,
+      sw,
+      sh,
+      dx,
+      dy,
+      sw * map.scale,
+      sh * map.scale,
+    );
+  });
+}
+
+// Downsample the region into blocks, then paint it back without smoothing.
+function pixelateRegion(
+  context: CanvasRenderingContext2D,
+  video: HTMLVideoElement,
+  canvasWidth: number,
+  map: CoverMap,
+  scene: SceneSnapshot,
+  rawRect: Rect,
+) {
+  const rect = expandRect(rawRect, 3);
+
+  const sx = clamp((rect.x - map.offsetX) / map.scale, 0, scene.sourceWidth);
+  const sy = clamp((rect.y - map.offsetY) / map.scale, 0, scene.sourceHeight);
+  const sx2 = clamp(
+    (rect.x + rect.width - map.offsetX) / map.scale,
+    0,
+    scene.sourceWidth,
+  );
+  const sy2 = clamp(
+    (rect.y + rect.height - map.offsetY) / map.scale,
+    0,
+    scene.sourceHeight,
+  );
+  const sw = sx2 - sx;
+  const sh = sy2 - sy;
+  if (sw < 2 || sh < 2) return;
+
+  const block = Math.max(10, Math.min(18, Math.min(rect.width, rect.height) / 9));
+  const thumbWidth = Math.max(2, Math.round(rect.width / block));
+  const thumbHeight = Math.max(2, Math.round(rect.height / block));
+
+  if (!pixelBuffer) pixelBuffer = document.createElement("canvas");
+  pixelBuffer.width = thumbWidth;
+  pixelBuffer.height = thumbHeight;
+  const thumbContext = pixelBuffer.getContext("2d");
+  if (!thumbContext) return;
+  thumbContext.imageSmoothingEnabled = true;
+  thumbContext.clearRect(0, 0, thumbWidth, thumbHeight);
+  thumbContext.drawImage(video, sx, sy, sw, sh, 0, 0, thumbWidth, thumbHeight);
+
+  withSceneSpace(context, canvasWidth, scene.mirrored, () => {
+    roundedRectPath(
+      context,
+      rect.x,
+      rect.y,
+      rect.width,
+      rect.height,
+      Math.min(10, rect.width * 0.08, rect.height * 0.08),
+    );
+    context.clip();
+    context.imageSmoothingEnabled = false;
+    context.drawImage(
+      pixelBuffer as HTMLCanvasElement,
+      0,
+      0,
+      thumbWidth,
+      thumbHeight,
+      rect.x,
+      rect.y,
+      rect.width,
+      rect.height,
+    );
+  });
+}
+
+// Replace the detection region with a softened strip of nearby background.
+function emptyRegion(
+  context: CanvasRenderingContext2D,
+  video: HTMLVideoElement,
+  canvasWidth: number,
+  map: CoverMap,
+  scene: SceneSnapshot,
+  rawRect: Rect,
+) {
+  const rect = expandRect(rawRect, 4);
+
+  const sx = clamp((rect.x - map.offsetX) / map.scale, 0, scene.sourceWidth);
+  const sy = clamp((rect.y - map.offsetY) / map.scale, 0, scene.sourceHeight);
+  const sx2 = clamp(
+    (rect.x + rect.width - map.offsetX) / map.scale,
+    0,
+    scene.sourceWidth,
+  );
+  const sy2 = clamp(
+    (rect.y + rect.height - map.offsetY) / map.scale,
+    0,
+    scene.sourceHeight,
+  );
+  const sw = sx2 - sx;
+  const sh = sy2 - sy;
+  if (sw < 4 || sh < 4) return;
+
+  let bgY: number;
+  let bgHeight: number;
+  if (sy >= sh * 0.55) {
+    bgHeight = Math.min(sh, sy);
+    bgY = sy - bgHeight;
+  } else if (scene.sourceHeight - sy2 >= sh * 0.55) {
+    bgHeight = Math.min(sh, scene.sourceHeight - sy2);
+    bgY = sy2;
+  } else {
+    bgHeight = Math.min(sh, scene.sourceHeight);
+    bgY = 0;
+  }
+  if (bgHeight < 3) return;
+
+  // Keep the fill mostly sharp so Empty reads as background replacement rather
+  // than another blur. A tiny soften takes the hard edge off the photo texture.
+  const blurPx = Math.max(1.5, Math.min(4, rect.height / 70));
+
+  withSceneSpace(context, canvasWidth, scene.mirrored, () => {
+    roundedRectPath(
+      context,
+      rect.x,
+      rect.y,
+      rect.width,
+      rect.height,
+      Math.min(12, rect.width * 0.1, rect.height * 0.08),
+    );
+    context.clip();
+    context.filter = `blur(${blurPx}px)`;
+    // Draw slightly oversized so the edge soften never fades transparently.
+    context.drawImage(
+      video,
+      sx,
+      bgY,
+      sw,
+      bgHeight,
+      rect.x - 8,
+      rect.y - 8,
+      rect.width + 16,
+      rect.height + 16,
+    );
+  });
+}
+
+// ROI frames use the active overlay accent: green for objects, blue for faces.
+function drawRoiOverlay(
+  context: CanvasRenderingContext2D,
+  canvasWidth: number,
+  canvasHeight: number,
+  overlay: RoiOverlay,
+) {
+  const green = overlay.accent === "green";
+  const stroke = green ? BOX_GREEN : FACE_BOX_BLUE;
+  const fill = green ? "rgba(107, 198, 59, 0.09)" : "rgba(59, 130, 246, 0.09)";
+  const draftFill = green
+    ? "rgba(107, 198, 59, 0.14)"
+    : "rgba(59, 130, 246, 0.14)";
+  const palette = green ? "green" : "blue";
+
+  const drawShape = (roi: RoiRect, draft: boolean) => {
+    const x = roi.x * canvasWidth;
+    const y = roi.y * canvasHeight;
+    const w = roi.w * canvasWidth;
+    const h = roi.h * canvasHeight;
+
+    context.save();
+    roundedRectPath(context, x, y, w, h, 10);
+    context.fillStyle = draft ? draftFill : fill;
+    context.fill();
+    context.strokeStyle = stroke;
+    context.globalAlpha = draft ? 0.8 : 1;
+    context.lineWidth = 2;
+    context.setLineDash(draft ? [5, 4] : [8, 5]);
+    context.stroke();
+    context.restore();
+
+    if (!draft) {
+      drawLabel(
+        context,
+        `ROI ${roi.id}`,
+        x,
+        y,
+        canvasWidth,
+        canvasHeight,
+        palette,
+      );
+    }
+  };
+
+  for (const roi of overlay.rois) drawShape(roi, false);
+  if (overlay.draft) drawShape(overlay.draft, true);
 }
 
 export function drawScene(
@@ -323,6 +719,8 @@ export function drawScene(
   canvasWidth: number,
   canvasHeight: number,
   scene: SceneSnapshot | null,
+  video: HTMLVideoElement | null,
+  roiOverlay: RoiOverlay | null = null,
 ) {
   context.clearRect(0, 0, canvasWidth, canvasHeight);
   if (!scene || scene.sourceWidth <= 0 || scene.sourceHeight <= 0) return;
@@ -334,9 +732,24 @@ export function drawScene(
     scene.sourceHeight,
   );
 
+  if (isProcessedMode(scene.feature, scene.mode)) {
+    if (!video || video.readyState < 2) return;
+    drawProcessedFrame(context, canvasWidth, canvasHeight, map, scene, video);
+    return;
+  }
+
+  // ROI frames sit under the detection labels so boxes stay readable.
+  if (roiOverlay) {
+    drawRoiOverlay(context, canvasWidth, canvasHeight, roiOverlay);
+  }
+
   if (scene.feature === "face") {
-    drawFaceDetections(context, canvasWidth, canvasHeight, map, scene);
+    if (scene.mode === "count") {
+      drawNumberedFaceOverlay(context, canvasWidth, canvasHeight, map, scene);
+    } else {
+      drawFaceOverlay(context, canvasWidth, canvasHeight, map, scene);
+    }
   } else {
-    drawObjectDetections(context, canvasWidth, canvasHeight, map, scene);
+    drawObjectOverlay(context, canvasWidth, canvasHeight, map, scene);
   }
 }

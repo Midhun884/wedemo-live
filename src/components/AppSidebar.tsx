@@ -2,6 +2,7 @@
 
 import {
   Armchair,
+  BoundingBox,
   CalendarCheck,
   CaretDoubleLeft,
   HardHat,
@@ -12,6 +13,7 @@ import {
   Play,
   Prohibit,
   ScanSmiley,
+  Selection,
   ShieldWarning,
   Timer,
   UserMinus,
@@ -20,24 +22,31 @@ import {
   UsersThree,
   VideoCamera,
   Waveform,
+  Webcam,
 } from "@phosphor-icons/react";
 
 import type {
   CameraMode,
   DemoStats,
+  HealthStatus,
   ModelStatus,
 } from "@/hooks/useVisionDemo";
 import {
   FEATURES,
   PLANNED_FEATURES,
+  kindForFeature,
   type FeatureId,
+  type ModelId,
   type PlannedIcon,
+  type RoiModel,
 } from "@/lib/features";
 
 interface AppSidebarProps {
   activeFeature: FeatureId;
   query: string;
-  modelStatus: Record<FeatureId, ModelStatus>;
+  modelStatus: Record<ModelId, ModelStatus>;
+  roiModel: RoiModel;
+  healthStatus: HealthStatus;
   cameraMode: CameraMode;
   stats: DemoStats;
   paused: boolean;
@@ -48,7 +57,10 @@ interface AppSidebarProps {
 
 const FEATURE_ICONS: Record<FeatureId, typeof VideoCamera> = {
   live: VideoCamera,
+  object: BoundingBox,
   face: ScanSmiley,
+  roi: Selection,
+  health: Webcam,
 };
 
 const PLANNED_ICONS: Record<PlannedIcon, typeof Timer> = {
@@ -72,6 +84,8 @@ export function AppSidebar({
   activeFeature,
   query,
   modelStatus,
+  roiModel,
+  healthStatus,
   cameraMode,
   stats,
   paused,
@@ -84,8 +98,7 @@ export function AppSidebar({
     if (!normalizedQuery) return true;
     return (
       feature.name.toLowerCase().includes(normalizedQuery) ||
-      feature.detectionLabel.toLowerCase().includes(normalizedQuery) ||
-      feature.engine.toLowerCase().includes(normalizedQuery)
+      feature.detectionLabel.toLowerCase().includes(normalizedQuery)
     );
   });
   const visiblePlanned = PLANNED_FEATURES.filter(
@@ -95,21 +108,46 @@ export function AppSidebar({
   const nothingFound =
     visibleFeatures.length === 0 && visiblePlanned.length === 0;
 
+  const activeKind = kindForFeature(activeFeature, roiModel);
+  const activeModelStatus =
+    modelStatus[activeKind === "face" ? "face" : "object"];
+  const isHealth = activeFeature === "health";
+  const needsModel = activeKind !== null;
   const statsCurrent =
     cameraMode === "live" &&
     stats.feature === activeFeature &&
-    modelStatus[activeFeature] === "ready";
+    activeModelStatus === "ready";
+  const healthAlert = healthStatus === "covered" || healthStatus === "moved";
 
-  let engineStatus = "Processing locally";
+  let engineStatus = needsModel
+    ? "Processing locally"
+    : isHealth
+      ? "Monitoring locally"
+      : "Streaming locally";
   if (paused) {
-    engineStatus = "Paused · local processing";
+    engineStatus = needsModel
+      ? "Paused · local processing"
+      : isHealth
+        ? "Paused · local analysis"
+        : "Paused · local stream";
   } else if (cameraMode === "error") {
     engineStatus = "Camera offline";
   } else if (cameraMode === "requesting") {
     engineStatus = "Waiting for camera…";
-  } else if (modelStatus[activeFeature] === "loading") {
-    engineStatus = "Loading vision model…";
-  } else if (statsCurrent && stats.fps > 0) {
+  } else if (needsModel && activeModelStatus === "loading") {
+    engineStatus = "Loading detection…";
+  } else if (needsModel && activeModelStatus === "error") {
+    engineStatus = "Detection unavailable";
+  } else if (isHealth) {
+    engineStatus =
+      healthStatus === "covered"
+        ? "Alert · camera covered"
+        : healthStatus === "moved"
+          ? "Alert · camera moved"
+          : healthStatus === "calibrating"
+            ? "Calibrating baseline…"
+            : "Monitoring locally";
+  } else if (needsModel && statsCurrent && stats.fps > 0) {
     engineStatus = `Processing locally · ${stats.fps} fps`;
   }
 
@@ -144,7 +182,11 @@ export function AppSidebar({
             {visibleFeatures.map((feature) => {
               const active = activeFeature === feature.id;
               const Icon = FEATURE_ICONS[feature.id];
-              const loading = modelStatus[feature.id] === "loading";
+              const featureKind = kindForFeature(feature.id, roiModel);
+              const loading = featureKind
+                ? modelStatus[featureKind] === "loading"
+                : false;
+              const showHealthAlert = feature.id === "health" && healthAlert;
 
               return (
                 <button
@@ -167,7 +209,13 @@ export function AppSidebar({
                     }`}
                   />
                   <span className="min-w-0 flex-1">{feature.name}</span>
-                  {active && loading ? (
+                  {showHealthAlert ? (
+                    <span
+                      aria-label="Camera alert"
+                      title="Camera alert"
+                      className="h-2 w-2 shrink-0 rounded-full bg-[#E5484D]"
+                    />
+                  ) : active && loading ? (
                     <span className="text-[10.5px] font-medium text-[#8B928B]">
                       Loading
                     </span>
@@ -200,7 +248,7 @@ export function AppSidebar({
                       disabled
                       aria-disabled="true"
                       title="Planned for a later phase"
-                      className="flex min-h-[32px] w-full cursor-default items-start gap-3 rounded-[8px] px-3 py-1.5 text-left text-[13px] leading-[1.25] text-[#9CA39C]"
+                      className="flex min-h-[28px] w-full cursor-default items-start gap-3 rounded-[8px] px-3 py-1 text-left text-[13px] leading-[1.25] text-[#9CA39C]"
                     >
                       <Icon
                         size={18}
@@ -218,11 +266,11 @@ export function AppSidebar({
         ) : null}
       </nav>
 
-      {/* Engine card + collapse */}
+      {/* Local processing card + collapse */}
       <div className="shrink-0 px-4 pb-2.5 pt-1">
         <div className="rounded-[12px] border border-[#E3E7E1] bg-white p-3.5 shadow-[0_1px_2px_rgba(20,28,20,0.04)]">
           <p className="text-[14px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
-            On-device Engine
+            Local processing
           </p>
           <p className="mt-1.5 text-[12px] leading-[1.35] text-[#7A817A]">
             {engineStatus}

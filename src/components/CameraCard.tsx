@@ -1,11 +1,17 @@
 "use client";
 
-import { useSyncExternalStore, type RefObject } from "react";
+import {
+  useSyncExternalStore,
+  type PointerEvent as ReactPointerEvent,
+  type RefObject,
+} from "react";
 import {
   ArrowClockwise,
   CircleNotch,
   Pause,
   Play,
+  Selection,
+  Trash,
   WarningCircle,
 } from "@phosphor-icons/react";
 
@@ -13,12 +19,42 @@ import {
   formatClock,
   type CameraMode,
   type DemoStats,
+  type HealthStatus,
   type ModelStatus,
 } from "@/hooks/useVisionDemo";
-import { getFeature, type FeatureId } from "@/lib/features";
+import {
+  FACE_MODES,
+  OBJECT_MODES,
+  ROI_MODELS,
+  getFeature,
+  isProcessedMode,
+  modeMetaFor,
+  type ActiveMode,
+  type DetectionKind,
+  type FaceMode,
+  type FeatureId,
+  type ObjectMode,
+  type RoiModel,
+} from "@/lib/features";
 
 interface CameraCardProps {
   activeFeature: FeatureId;
+  activeKind: DetectionKind | null;
+  activeMode: ActiveMode;
+  objectMode: ObjectMode;
+  faceMode: FaceMode;
+  roiModel: RoiModel;
+  roiDrawing: boolean;
+  roisCount: number;
+  onSelectObjectMode: (mode: ObjectMode) => void;
+  onSelectFaceMode: (mode: FaceMode) => void;
+  onSelectRoiModel: (model: RoiModel) => void;
+  onToggleRoiDrawing: () => void;
+  onClearRois: () => void;
+  beginRoiDraft: (x: number, y: number) => void;
+  updateRoiDraft: (x: number, y: number) => void;
+  endRoiDraft: () => void;
+  cancelRoiDraft: () => void;
   stageRef: RefObject<HTMLDivElement | null>;
   videoRef: RefObject<HTMLVideoElement | null>;
   canvasRef: RefObject<HTMLCanvasElement | null>;
@@ -29,6 +65,7 @@ interface CameraCardProps {
   paused: boolean;
   modelStatus: ModelStatus;
   stats: DemoStats;
+  healthStatus: HealthStatus;
   onEnableCamera: () => void;
   onRetryModels: () => void;
   onResume: () => void;
@@ -69,8 +106,85 @@ function LiveClock({ className }: { className?: string }) {
   );
 }
 
+function ModeTabs({
+  activeFeature,
+  objectMode,
+  faceMode,
+  onSelectObjectMode,
+  onSelectFaceMode,
+}: {
+  activeFeature: FeatureId;
+  objectMode: ObjectMode;
+  faceMode: FaceMode;
+  onSelectObjectMode: (mode: ObjectMode) => void;
+  onSelectFaceMode: (mode: FaceMode) => void;
+}) {
+  if (activeFeature !== "object" && activeFeature !== "face") return null;
+
+  const modes = activeFeature === "face" ? FACE_MODES : OBJECT_MODES;
+  const selectedMode = activeFeature === "face" ? faceMode : objectMode;
+
+  return (
+    <div
+      role="group"
+      aria-label={activeFeature === "face" ? "Face feed mode" : "Object feed mode"}
+      className="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-[9px] border border-[#E3E7E1] bg-[#F1F3EF] p-0.5"
+    >
+      {modes.map((mode) => {
+        const selected = mode.id === selectedMode;
+        return (
+          <button
+            key={mode.id}
+            type="button"
+            aria-pressed={selected}
+            onClick={() => {
+              if (activeFeature === "face") onSelectFaceMode(mode.id as FaceMode);
+              else onSelectObjectMode(mode.id as ObjectMode);
+            }}
+            className={`inline-flex h-9 shrink-0 items-center rounded-[7px] px-3 text-[12.5px] transition-colors duration-150 sm:h-8 ${
+              selected
+                ? "bg-white font-medium text-[#1B1F1B] shadow-[0_1px_2px_rgba(20,28,20,0.08)]"
+                : "text-[#6B726B] hover:text-[#1B1F1B]"
+            }`}
+          >
+            {mode.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function pointInViewport(
+  event: ReactPointerEvent<HTMLDivElement>,
+  element: HTMLDivElement,
+) {
+  const rect = element.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return { x: 0, y: 0 };
+  return {
+    x: (event.clientX - rect.left) / rect.width,
+    y: (event.clientY - rect.top) / rect.height,
+  };
+}
+
 export function CameraCard({
   activeFeature,
+  activeKind,
+  activeMode,
+  objectMode,
+  faceMode,
+  roiModel,
+  roiDrawing,
+  roisCount,
+  onSelectObjectMode,
+  onSelectFaceMode,
+  onSelectRoiModel,
+  onToggleRoiDrawing,
+  onClearRois,
+  beginRoiDraft,
+  updateRoiDraft,
+  endRoiDraft,
+  cancelRoiDraft,
   stageRef,
   videoRef,
   canvasRef,
@@ -81,18 +195,27 @@ export function CameraCard({
   paused,
   modelStatus,
   stats,
+  healthStatus,
   onEnableCamera,
   onRetryModels,
   onResume,
 }: CameraCardProps) {
   const feature = getFeature(activeFeature);
+  const needsModel = activeKind !== null;
   const statsCurrent = stats.feature === activeFeature;
   const resultsReady =
-    cameraMode === "live" && modelStatus === "ready" && statsCurrent;
+    cameraMode === "live" &&
+    !paused &&
+    needsModel &&
+    modelStatus === "ready" &&
+    statsCurrent;
+  const liveReady = cameraMode === "live" && !paused && !needsModel;
   const isLive = cameraMode === "live";
+  const processed = isProcessedMode(activeKind, activeMode);
+  const videoVisible = isLive && !processed;
 
   let overlay: OverlayKind = null;
-  if (modelStatus === "error") {
+  if (needsModel && modelStatus === "error") {
     overlay = "modelError";
   } else if (cameraMode === "error") {
     overlay = "cameraError";
@@ -100,9 +223,9 @@ export function CameraCard({
     overlay = "camera";
   } else if (paused) {
     overlay = "paused";
-  } else if (modelStatus === "loading") {
+  } else if (needsModel && modelStatus === "loading") {
     overlay = "model";
-  } else if (!statsCurrent) {
+  } else if (needsModel && !statsCurrent) {
     overlay = "analyzing";
   }
 
@@ -124,26 +247,6 @@ export function CameraCard({
           ? "bg-[#F0B340]"
           : "bg-[#67C23A]";
 
-  let metrics = "";
-  if (cameraMode === "live" && paused) {
-    metrics = "Paused";
-  } else if (resultsReady) {
-    const parts: string[] = [];
-    if (stats.latency > 0) parts.push(`${Math.max(1, Math.round(stats.latency))} ms`);
-    if (stats.fps > 0) parts.push(`${stats.fps} fps`);
-    metrics = parts.length > 0 ? parts.join(" · ") : "Starting…";
-  } else if (cameraMode === "error") {
-    metrics = "Camera offline";
-  } else if (cameraMode === "requesting") {
-    metrics = "Waiting for camera";
-  } else if (modelStatus === "loading") {
-    metrics = "Loading model…";
-  } else if (modelStatus === "error") {
-    metrics = "Model offline";
-  } else if (isLive) {
-    metrics = "Starting detection…";
-  }
-
   const isErrorOverlay = overlay === "modelError" || overlay === "cameraError";
 
   let overlayTitle = "";
@@ -162,18 +265,18 @@ export function CameraCard({
         "Allow camera access in your browser and try again to start the live demo.";
       break;
     case "model":
-      overlayTitle = "Loading vision model…";
-      overlayBody = `${feature.detectionLabel} is being prepared to run on this device. The first load can take a few seconds.`;
+      overlayTitle = "Loading detection…";
+      overlayBody = `${feature.detectionLabel} is getting ready to run on this device. The first load can take a few seconds.`;
       break;
     case "modelError":
-      overlayTitle = "Model couldn’t load";
+      overlayTitle = "Detection couldn’t start";
       overlayBody =
-        "Check your internet connection and try again. The model files are loaded from a CDN.";
+        "Check your internet connection and try again. The required files are fetched on first use.";
       break;
     case "paused":
       overlayTitle = "Feed paused";
       overlayBody =
-        "Detections are on hold. Resume the feed to continue on-device analysis.";
+        "The live feed is on hold. Resume it to continue on-device processing.";
       break;
     case "analyzing":
       overlayTitle = "Analyzing frame…";
@@ -183,28 +286,79 @@ export function CameraCard({
       break;
   }
 
+  const modeBadge =
+    activeKind && resultsReady && overlay === null && processed
+      ? `${modeMetaFor(activeKind, activeMode).title} active`
+      : null;
+
+  const roiInteractive =
+    activeFeature === "roi" && roiDrawing && isLive && !paused && !overlay;
+  const healthAlert =
+    activeFeature === "health" &&
+    isLive &&
+    !paused &&
+    overlay === null &&
+    (healthStatus === "covered" || healthStatus === "moved");
+
+  const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!roiInteractive) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const point = pointInViewport(event, event.currentTarget);
+    beginRoiDraft(point.x, point.y);
+  };
+
+  const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!roiInteractive) return;
+    const point = pointInViewport(event, event.currentTarget);
+    updateRoiDraft(point.x, point.y);
+  };
+
+  const handlePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!roiInteractive) return;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    endRoiDraft();
+  };
+
+  const handlePointerCancel = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!roiInteractive) return;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    cancelRoiDraft();
+  };
+
+  const showRoiHint =
+    activeFeature === "roi" &&
+    roiInteractive &&
+    roisCount === 0 &&
+    !overlay;
+
   return (
     <section
       aria-label="Live camera"
       className="flex flex-col rounded-[12px] border border-[#E3E7E1] bg-white p-4 shadow-[0_1px_2px_rgba(20,28,20,0.04)] sm:p-5"
     >
-      <header className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+      <header className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="flex min-w-0 items-center gap-2 text-[15px] leading-none">
           <span
             aria-hidden="true"
             className={`h-[9px] w-[9px] shrink-0 rounded-full ${dotClass}`}
           />
           <span className="font-medium text-[#1B1F1B]">{statusWord}</span>
-          <span aria-hidden="true" className="text-[#B4BAB4]">
-            ·
-          </span>
-          <span className="truncate text-[#2E332E]">
-            {feature.detectionLabel}
-          </span>
-          <span
-            aria-hidden="true"
-            className="hidden text-[#B4BAB4] sm:inline"
-          >
+          {activeFeature !== "live" ? (
+            <>
+              <span aria-hidden="true" className="text-[#B4BAB4]">
+                ·
+              </span>
+              <span className="truncate text-[#2E332E]">
+                {feature.detectionLabel}
+              </span>
+            </>
+          ) : null}
+          <span aria-hidden="true" className="hidden text-[#B4BAB4] sm:inline">
             ·
           </span>
           <span className="hidden whitespace-nowrap font-mono text-[12.5px] text-[#646B64] sm:inline">
@@ -216,113 +370,221 @@ export function CameraCard({
           <LiveClock className="whitespace-nowrap font-mono text-[12.5px] tabular-nums text-[#3F453F]" />
         </div>
 
-        <span className="whitespace-nowrap font-mono text-[12.5px] tabular-nums text-[#646B64]">
-          {metrics}
-        </span>
+        <ModeTabs
+          activeFeature={activeFeature}
+          objectMode={objectMode}
+          faceMode={faceMode}
+          onSelectObjectMode={onSelectObjectMode}
+          onSelectFaceMode={onSelectFaceMode}
+        />
       </header>
 
-      <div
-        ref={stageRef}
-        className="relative aspect-video w-full overflow-hidden rounded-[10px] bg-[#E9ECE7]"
-      >
-        <video
-          ref={videoRef}
-          autoPlay
-          muted
-          playsInline
-          aria-label="Live webcam preview"
-          className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-500 ${
-            isLive ? "opacity-100" : "opacity-0"
-          } ${mirrorCamera ? "-scale-x-100" : ""}`}
-        />
-
-        <canvas
-          ref={canvasRef}
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-10 h-full w-full"
-        />
-
-        {overlay ? (
+      {activeFeature === "roi" ? (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div
-            role={isErrorOverlay ? "alert" : "status"}
-            aria-live={isErrorOverlay ? "assertive" : "polite"}
-            className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#F7F8F6]/93 px-6 text-center"
+            role="group"
+            aria-label="ROI detection type"
+            className="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-[9px] border border-[#E3E7E1] bg-[#F1F3EF] p-0.5"
           >
-            {isErrorOverlay ? (
-              <span className="grid h-12 w-12 place-items-center rounded-full bg-[#FDF3DF] text-[#C58A20]">
-                <WarningCircle size={24} weight="regular" aria-hidden="true" />
-              </span>
-            ) : overlay === "paused" ? (
-              <span className="grid h-12 w-12 place-items-center rounded-full bg-[#ECEFEA] text-[#3A403A]">
-                <Pause size={20} weight="fill" aria-hidden="true" />
-              </span>
-            ) : (
-              <span className="grid h-12 w-12 place-items-center rounded-full border border-[#E0E4DE] bg-white text-[#5FAF37] shadow-[0_1px_2px_rgba(20,28,20,0.04)]">
-                <CircleNotch
-                  size={22}
-                  weight="bold"
-                  className="animate-spin"
-                  aria-hidden="true"
-                />
-              </span>
-            )}
-
-            <h3 className="mt-4 text-[17px] font-semibold leading-tight tracking-[-0.01em] text-[#1B1F1B]">
-              {overlayTitle}
-            </h3>
-            <p className="mt-1.5 max-w-[380px] text-[13px] leading-[1.55] text-[#6B726B]">
-              {overlayBody}
-            </p>
-
-            {overlay === "cameraError" ? (
-              <button
-                type="button"
-                onClick={onEnableCamera}
-                className="mt-4 inline-flex h-10 items-center gap-2 rounded-[8px] bg-[#1D201D] px-4 text-[13px] font-medium text-white transition-colors duration-150 hover:bg-[#2B2F2B] active:bg-[#141714]"
-              >
-                <ArrowClockwise size={15} weight="bold" aria-hidden="true" />
-                Try camera again
-              </button>
-            ) : overlay === "modelError" ? (
-              <button
-                type="button"
-                onClick={onRetryModels}
-                className="mt-4 inline-flex h-10 items-center gap-2 rounded-[8px] bg-[#1D201D] px-4 text-[13px] font-medium text-white transition-colors duration-150 hover:bg-[#2B2F2B] active:bg-[#141714]"
-              >
-                <ArrowClockwise size={15} weight="bold" aria-hidden="true" />
-                Retry model load
-              </button>
-            ) : overlay === "paused" ? (
-              <button
-                type="button"
-                onClick={onResume}
-                className="mt-4 inline-flex h-10 items-center gap-2 rounded-[8px] bg-[#1D201D] px-4 text-[13px] font-medium text-white transition-colors duration-150 hover:bg-[#2B2F2B] active:bg-[#141714]"
-              >
-                <Play size={14} weight="fill" aria-hidden="true" />
-                Resume feed
-              </button>
-            ) : overlay === "camera" && cameraWaitingLong ? (
-              <button
-                type="button"
-                onClick={onEnableCamera}
-                className="mt-4 inline-flex h-10 items-center gap-2 rounded-[8px] border border-[#DDE2DC] bg-white px-4 text-[13px] font-medium text-[#2A2F2A] transition-colors duration-150 hover:bg-[#F1F3EF]"
-              >
-                <ArrowClockwise size={15} weight="bold" aria-hidden="true" />
-                Retry camera
-              </button>
-            ) : null}
+            {ROI_MODELS.map((model) => {
+              const selected = roiModel === model.id;
+              return (
+                <button
+                  key={model.id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => onSelectRoiModel(model.id)}
+                  className={`inline-flex h-9 shrink-0 items-center rounded-[7px] px-3 text-[12.5px] transition-colors duration-150 sm:h-8 ${
+                    selected
+                      ? "bg-white font-medium text-[#1B1F1B] shadow-[0_1px_2px_rgba(20,28,20,0.08)]"
+                      : "text-[#6B726B] hover:text-[#1B1F1B]"
+                  }`}
+                >
+                  {model.label}
+                </button>
+              );
+            })}
           </div>
-        ) : null}
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              aria-pressed={roiDrawing}
+              onClick={onToggleRoiDrawing}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-[8px] border px-3 text-[12.5px] font-medium transition-colors duration-150 ${
+                roiDrawing
+                  ? "border-[#1D201D] bg-[#1D201D] text-white hover:bg-[#2B2F2B]"
+                  : "border-[#DDE2DC] bg-white text-[#2A2F2A] hover:bg-[#F1F3EF]"
+              }`}
+            >
+              <Selection size={14} weight="bold" aria-hidden="true" />
+              {roiDrawing ? "Done drawing" : "Draw region"}
+            </button>
+            <button
+              type="button"
+              onClick={onClearRois}
+              disabled={roisCount === 0}
+              className="inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-[#DDE2DC] bg-white px-3 text-[12.5px] font-medium text-[#4A514A] transition-colors duration-150 hover:bg-[#F1F3EF] disabled:cursor-default disabled:opacity-45"
+            >
+              <Trash size={14} aria-hidden="true" />
+              Clear
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      <div className="flex flex-1 items-center">
+        <div
+          ref={stageRef}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerCancel}
+          style={roiInteractive ? { touchAction: "none" } : undefined}
+          className={`relative w-full overflow-hidden rounded-[10px] bg-[#E9ECE7] ${
+            activeFeature === "object" ? "aspect-[4/3]" : "aspect-video"
+          } ${roiInteractive ? "cursor-crosshair select-none" : ""}`}
+        >
+          <video
+            ref={videoRef}
+            autoPlay
+            muted
+            playsInline
+            aria-label="Live webcam preview"
+            className={`absolute inset-0 z-0 h-full w-full object-cover transition-opacity duration-300 ${
+              videoVisible ? "opacity-100" : "opacity-0"
+            } ${mirrorCamera ? "-scale-x-100" : ""}`}
+          />
+
+          <canvas
+            ref={canvasRef}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-10 h-full w-full"
+          />
+
+          {modeBadge && overlay === null ? (
+            <div className="pointer-events-none absolute left-3 top-3 z-20 inline-flex items-center gap-2 rounded-[8px] border border-[#CDE8BD] bg-[#F3FBEE]/95 px-3 py-1.5 text-[12.5px] font-medium leading-none text-[#2D5A24] shadow-[0_2px_6px_rgba(20,28,20,0.08)]">
+              <span
+                aria-hidden="true"
+                className="h-1.5 w-1.5 rounded-full bg-[#67C23A]"
+              />
+              {modeBadge}
+            </div>
+          ) : null}
+
+          {showRoiHint ? (
+            <div className="pointer-events-none absolute left-3 top-3 z-20 inline-flex items-center gap-2 rounded-[8px] border border-[#DDE2DC] bg-white/95 px-3 py-1.5 text-[12px] font-medium leading-none text-[#3F453F] shadow-[0_2px_6px_rgba(20,28,20,0.08)]">
+              <Selection size={13} weight="bold" aria-hidden="true" />
+              Drag on the feed to draw a region
+            </div>
+          ) : null}
+
+          {healthAlert ? (
+            <div
+              role="alert"
+              className="pointer-events-none absolute left-3 top-3 z-20 inline-flex items-center gap-2 rounded-[8px] border border-[#F1C7C2] bg-[#FDF1EF]/96 px-3 py-2 text-[12.5px] font-medium leading-none text-[#A1281D] shadow-[0_2px_6px_rgba(20,28,20,0.08)]"
+            >
+              <WarningCircle size={15} weight="fill" aria-hidden="true" />
+              {healthStatus === "covered"
+                ? "Camera covered — view blocked"
+                : "Camera moved — scene changed"}
+            </div>
+          ) : null}
+
+          {overlay ? (
+            <div
+              role={isErrorOverlay ? "alert" : "status"}
+              aria-live={isErrorOverlay ? "assertive" : "polite"}
+              className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#F7F8F6]/93 px-6 text-center"
+            >
+              {isErrorOverlay ? (
+                <span className="grid h-12 w-12 place-items-center rounded-full bg-[#FDF3DF] text-[#C58A20]">
+                  <WarningCircle size={24} weight="regular" aria-hidden="true" />
+                </span>
+              ) : overlay === "paused" ? (
+                <span className="grid h-12 w-12 place-items-center rounded-full bg-[#ECEFEA] text-[#3A403A]">
+                  <Pause size={20} weight="fill" aria-hidden="true" />
+                </span>
+              ) : (
+                <span className="grid h-12 w-12 place-items-center rounded-full border border-[#E0E4DE] bg-white text-[#5FAF37] shadow-[0_1px_2px_rgba(20,28,20,0.04)]">
+                  <CircleNotch
+                    size={22}
+                    weight="bold"
+                    className="animate-spin"
+                    aria-hidden="true"
+                  />
+                </span>
+              )}
+
+              <h3 className="mt-4 text-[17px] font-semibold leading-tight tracking-[-0.01em] text-[#1B1F1B]">
+                {overlayTitle}
+              </h3>
+              <p className="mt-1.5 max-w-[380px] text-[13px] leading-[1.55] text-[#6B726B]">
+                {overlayBody}
+              </p>
+
+              {overlay === "cameraError" ? (
+                <button
+                  type="button"
+                  onClick={onEnableCamera}
+                  className="mt-4 inline-flex h-10 items-center gap-2 rounded-[8px] bg-[#1D201D] px-4 text-[13px] font-medium text-white transition-colors duration-150 hover:bg-[#2B2F2B] active:bg-[#141714]"
+                >
+                  <ArrowClockwise size={15} weight="bold" aria-hidden="true" />
+                  Try camera again
+                </button>
+              ) : overlay === "modelError" ? (
+                <button
+                  type="button"
+                  onClick={onRetryModels}
+                  className="mt-4 inline-flex h-10 items-center gap-2 rounded-[8px] bg-[#1D201D] px-4 text-[13px] font-medium text-white transition-colors duration-150 hover:bg-[#2B2F2B] active:bg-[#141714]"
+                >
+                  <ArrowClockwise size={15} weight="bold" aria-hidden="true" />
+                  Retry
+                </button>
+              ) : overlay === "paused" ? (
+                <button
+                  type="button"
+                  onClick={onResume}
+                  className="mt-4 inline-flex h-10 items-center gap-2 rounded-[8px] bg-[#1D201D] px-4 text-[13px] font-medium text-white transition-colors duration-150 hover:bg-[#2B2F2B] active:bg-[#141714]"
+                >
+                  <Play size={14} weight="fill" aria-hidden="true" />
+                  Resume feed
+                </button>
+              ) : overlay === "camera" && cameraWaitingLong ? (
+                <button
+                  type="button"
+                  onClick={onEnableCamera}
+                  className="mt-4 inline-flex h-10 items-center gap-2 rounded-[8px] border border-[#DDE2DC] bg-white px-4 text-[13px] font-medium text-[#2A2F2A] transition-colors duration-150 hover:bg-[#F1F3EF]"
+                >
+                  <ArrowClockwise size={15} weight="bold" aria-hidden="true" />
+                  Retry camera
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
       </div>
 
       {/* Status announcer for assistive tech, visually hidden. It only changes
-          when the camera or model state changes, not on every detection frame. */}
+          when the camera, model, feed mode or health alert changes. */}
       <span className="sr-only" role="status" aria-live="polite">
         {overlay
           ? overlayTitle
-          : resultsReady
-            ? `Live ${feature.detectionLabel} running`
-            : ""}
+          : activeFeature === "health"
+            ? healthStatus === "covered"
+              ? "Camera covered"
+              : healthStatus === "moved"
+                ? "Camera moved"
+                : "Camera monitoring active"
+            : activeFeature === "roi"
+              ? resultsReady
+                ? `${roiModel === "face" ? "Face" : "Object"} ROI detection running`
+                : ""
+              : liveReady
+                ? "Live Feed running"
+                : resultsReady && activeKind
+                  ? `${modeMetaFor(activeKind, activeMode).title} running`
+                  : ""}
       </span>
     </section>
   );
