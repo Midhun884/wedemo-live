@@ -19,7 +19,7 @@ import {
   formatClock,
   type CameraMode,
   type DemoStats,
-  type HealthStatus,
+  type HealthState,
   type ModelStatus,
 } from "@/hooks/useVisionDemo";
 import {
@@ -65,7 +65,7 @@ interface CameraCardProps {
   paused: boolean;
   modelStatus: ModelStatus;
   stats: DemoStats;
-  healthStatus: HealthStatus;
+  health: HealthState;
   onEnableCamera: () => void;
   onRetryModels: () => void;
   onResume: () => void;
@@ -195,7 +195,7 @@ export function CameraCard({
   paused,
   modelStatus,
   stats,
-  healthStatus,
+  health,
   onEnableCamera,
   onRetryModels,
   onResume,
@@ -293,12 +293,10 @@ export function CameraCard({
 
   const roiInteractive =
     activeFeature === "roi" && roiDrawing && isLive && !paused && !overlay;
-  const healthAlert =
-    activeFeature === "health" &&
-    isLive &&
-    !paused &&
-    overlay === null &&
-    (healthStatus === "covered" || healthStatus === "moved");
+  const healthStatus = health.status;
+  const healthAlert = healthStatus === "covered" || healthStatus === "moved";
+  const showHealthHud =
+    activeFeature === "health" && isLive && !paused && overlay === null;
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!roiInteractive) return;
@@ -479,16 +477,57 @@ export function CameraCard({
             </div>
           ) : null}
 
-          {healthAlert ? (
-            <div
-              role="alert"
-              className="pointer-events-none absolute left-3 top-3 z-20 inline-flex items-center gap-2 rounded-[8px] border border-[#F1C7C2] bg-[#FDF1EF]/96 px-3 py-2 text-[12.5px] font-medium leading-none text-[#A1281D] shadow-[0_2px_6px_rgba(20,28,20,0.08)]"
-            >
-              <WarningCircle size={15} weight="fill" aria-hidden="true" />
-              {healthStatus === "covered"
-                ? "Camera covered — view blocked"
-                : "Camera moved — scene changed"}
-            </div>
+          {showHealthHud ? (
+            <>
+              {healthAlert ? (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 z-[15] bg-[#E5484D]/[0.08] shadow-[inset_0_0_0_2px_rgba(229,72,77,0.5)]"
+                />
+              ) : null}
+
+              <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex flex-wrap items-start justify-between gap-2">
+                {healthAlert ? (
+                  <div
+                    role="alert"
+                    className="inline-flex items-center gap-2 rounded-[8px] border border-[#F1C7C2] bg-[#FDF1EF]/97 px-3 py-2 text-[13px] font-semibold leading-none text-[#A1281D] shadow-[0_2px_8px_rgba(20,28,20,0.10)]"
+                  >
+                    <WarningCircle size={16} weight="fill" aria-hidden="true" />
+                    {healthStatus === "covered"
+                      ? "Camera covered — view blocked"
+                      : "Camera moved — scene changed"}
+                  </div>
+                ) : (
+                  <div className="inline-flex items-center gap-2 rounded-[8px] border border-[#CDE8BD] bg-[#F3FBEE]/95 px-3 py-2 text-[12.5px] font-medium leading-none text-[#2D5A24] shadow-[0_2px_6px_rgba(20,28,20,0.08)]">
+                    <span
+                      aria-hidden="true"
+                      className={`h-2 w-2 rounded-full ${
+                        healthStatus === "calibrating"
+                          ? "bg-[#F3B63F]"
+                          : "bg-[#67C23A]"
+                      }`}
+                    />
+                    {healthStatus === "calibrating"
+                      ? "Calibrating camera…"
+                      : "Camera normal"}
+                  </div>
+                )}
+              </div>
+
+              <div className="pointer-events-none absolute bottom-3 left-3 z-20 inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[8px] bg-[#0B0D14]/70 px-2.5 py-1.5 font-mono text-[11px] leading-none text-white/90">
+                <span>
+                  Edges {health.edgeCount} / {health.baselineEdges || "—"}
+                </span>
+                <span aria-hidden="true" className="text-white/35">
+                  ·
+                </span>
+                <span>Scene Δ {health.difference}</span>
+                <span aria-hidden="true" className="text-white/35">
+                  ·
+                </span>
+                <span>{health.brightness}% bright</span>
+              </div>
+            </>
           ) : null}
 
           {overlay ? (

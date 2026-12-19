@@ -433,7 +433,7 @@ export function JeztDemo() {
                 paused={paused}
                 modelStatus={activeModelStatus}
                 stats={stats}
-                healthStatus={health.status}
+                health={health}
                 onEnableCamera={enableCamera}
                 onRetryModels={retryModels}
                 onResume={togglePaused}

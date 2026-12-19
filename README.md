@@ -61,6 +61,8 @@ A lightweight tamper check for the camera itself, using an 80×45 luminance anal
 - **Covered** — edge count collapses below 22% of baseline (or a minimum floor), or the frame goes nearly black, nearly white, or flat. The feed shows a red **Camera covered — view blocked** banner, the health card flips to red, the sidebar row shows a red dot, and a red event is logged.
 - **Moved** — while the frame still has detail, edges and pixel field no longer match the baseline, which indicates the camera was bumped, turned or repositioned. The feed shows **Camera moved — scene changed** and a red event is logged.
 - Alerts require three consecutive samples (about 0.75 s) and clear after two normal samples (about 0.5 s), which filters single-frame noise.
+- The health state is always drawn **inside the camera feed**: a green `Camera normal` badge, an amber `Calibrating camera…` badge, or a red `Camera covered — view blocked` / `Camera moved — scene changed` banner. Alert states also tint and frame the whole feed in red.
+- A compact HUD in the bottom-left of the feed shows `Edges current / baseline · Scene Δ · brightness` while Camera Health is active.
 - **Reset baseline** in the Camera health card captures the current frame as the new reference after you physically reposition a camera.
 
 The Edge count card shows the live edge count against baseline, brightness and the current status. It works even if the CDN detection files are unavailable.
