@@ -1,0 +1,117 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-plex), ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", sans-serif;
+  --font-display: var(--font-sora), var(--font-plex), ui-sans-serif, system-ui,
+    sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, "SFMono-Regular", Menlo,
+    Consolas, monospace;
+}
+
+:root {
+  color-scheme: light;
+  --page: #f3f5f2;
+  --rail: #f7f8f6;
+  --card: #ffffff;
+  --line: #e3e7e1;
+  --text: #1c1f1c;
+  --secondary: #6b726b;
+  --muted: #8a918a;
+  --green: #67c23a;
+  --green-dark: #3f8f1f;
+  --amber: #f3b63f;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  height: 100%;
+  background: var(--page);
+}
+
+body {
+  height: 100%;
+  margin: 0;
+  background: var(--page);
+  color: var(--text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+button:not(:disabled),
+a {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background: #dcf1d0;
+  color: #1c1f1c;
+}
+
+:focus-visible {
+  outline: 2px solid #4f9d2b;
+  outline-offset: 2px;
+}
+
+canvas {
+  display: block;
+}
+
+/* Sidebar shell: an overlay drawer below 1024px, a static 240px rail above it.
+   Visibility is driven by data attributes so mobile and desktop states never
+   fight each other through utility order. */
+.app-sidebar {
+  display: none;
+}
+
+.app-sidebar[data-mobile-open="true"] {
+  display: flex;
+}
+
+@media (min-width: 1024px) {
+  .app-sidebar {
+    display: flex;
+    position: static;
+    height: auto;
+    box-shadow: none;
+  }
+
+  .app-sidebar[data-collapsed="true"] {
+    display: none;
+  }
+}
+
+/* Quiet scrollbars for the rail and the dashboard content. */
+.demo-sidebar-scroll,
+.demo-main-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(28, 31, 28, 0.16) transparent;
+}
+
+.demo-sidebar-scroll::-webkit-scrollbar,
+.demo-main-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.demo-sidebar-scroll::-webkit-scrollbar-thumb,
+.demo-main-scroll::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(28, 31, 28, 0.14);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
