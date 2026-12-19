@@ -183,6 +183,7 @@ The favicon in `src/app/icon.png` is derived from the supplied JEZT mark.
 ## Notes on the UI
 
 - The layout follows the supplied light dashboard reference: white cards on a pale grey-green surface, a single green accent, line icons, and a 240px rail.
+- A short **Live AI camera demo** panel above the dashboard explains what the page does and how to use it: allow camera access, pick a capability on the left, use the mode tabs above the feed, draw regions for ROI Detection, and open Camera Health for cover or movement alerts.
 - The capability rail is a drawer below 1024px and a static rail above it.
 - Typography: Sora for the wordmark, IBM Plex Sans for interface text, JetBrains Mono for timecode and event timestamps.
 - Confidence percentages are intentionally not shown anywhere in the interface.

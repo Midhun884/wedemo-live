@@ -5,6 +5,7 @@ import {
   ArrowUpRight,
   Bell,
   GearSix,
+  Info,
   List,
   MagnifyingGlass,
   SidebarSimple,
@@ -404,6 +405,26 @@ export function JeztDemo() {
         {/* Dashboard content */}
         <main className="demo-main-scroll min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-[1500px] p-4 sm:p-5 lg:p-6">
+            <section
+              aria-label="How to use this demo"
+              className="mb-4 flex items-start gap-3 rounded-[12px] border border-[#E3E7E1] bg-white px-4 py-3.5 shadow-[0_1px_2px_rgba(20,28,20,0.04)] sm:items-center sm:px-5"
+            >
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[8px] bg-[#EEF5E9] text-[#3F7F24]">
+                <Info size={18} weight="bold" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-[14px] font-semibold leading-tight tracking-[-0.01em] text-[#1B1F1B]">
+                  Live AI camera demo
+                </h2>
+                <p className="mt-1 text-[13px] leading-[1.55] text-[#6B726B]">
+                  Allow camera access, pick a capability on the left and use the
+                  mode tabs above the feed. Draw directly on the feed for ROI
+                  Detection, or open Camera Health to watch for a covered or
+                  moved camera. Everything runs locally in this browser.
+                </p>
+              </div>
+            </section>
+
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_304px]">
               <CameraCard
                 activeFeature={activeFeature}
