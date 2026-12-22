@@ -5,10 +5,10 @@ import {
   ArrowUpRight,
   Bell,
   GearSix,
-  Info,
   List,
   MagnifyingGlass,
   SidebarSimple,
+  Sparkle,
   X,
 } from "@phosphor-icons/react";
 
@@ -17,6 +17,7 @@ import {
   type ModelStatus,
 } from "@/hooks/useVisionDemo";
 import {
+  FEATURE_GROUPS,
   getFeature,
   kindForFeature,
   modelIdForFeature,
@@ -24,9 +25,10 @@ import {
   type FeatureId,
 } from "@/lib/features";
 import { BRAND_LOGO_COMPACT_SRC } from "@/lib/brand";
+import { FEATURE_GUIDES } from "@/lib/guide";
 import { formatSeconds } from "@/lib/seat";
 import { formatTrackId } from "@/lib/tracker";
-import { AppSidebar } from "./AppSidebar";
+import { AppSidebar, FEATURE_ICONS } from "./AppSidebar";
 import { CameraCard } from "./CameraCard";
 import {
   ActiveModeCard,
@@ -205,6 +207,12 @@ export function JeztDemo() {
   const staffAlertText = staffStatus.alert
     ? `Staff missing from designated area · ${formatSeconds(staffStatus.threshold)}`
     : null;
+
+  const activeGuide = FEATURE_GUIDES[activeFeature];
+  const guideGroup = FEATURE_GROUPS.find((group) =>
+    group.ids.includes(activeFeature),
+  );
+  const GuideIcon = FEATURE_ICONS[activeFeature];
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -545,23 +553,41 @@ export function JeztDemo() {
             </div>
 
             <section
+              key={activeFeature}
               aria-label="How to use this demo"
-              className="glass-card mb-5 flex items-start gap-3.5 rounded-[26px] px-4 py-4 sm:items-center sm:px-5"
+              className="feature-guide glass-card relative mb-5 flex items-start gap-4 overflow-hidden rounded-[26px] px-4 py-4 sm:items-center sm:px-5 sm:py-5"
             >
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#0B0B0C] text-white shadow-[0_14px_26px_-14px_rgba(0,0,0,0.8)]">
-                <Info size={18} weight="bold" aria-hidden="true" />
+              <span className="feature-guide-icon relative grid h-12 w-12 shrink-0 place-items-center rounded-[18px] bg-[linear-gradient(135deg,#7c6bf0_0%,#3b57d6_100%)] text-white shadow-[0_16px_30px_-12px_rgba(84,70,220,0.8)] sm:h-14 sm:w-14 sm:rounded-[20px]">
+                <GuideIcon
+                  size={24}
+                  weight="bold"
+                  aria-hidden="true"
+                  className="sm:hidden"
+                />
+                <GuideIcon
+                  size={28}
+                  weight="bold"
+                  aria-hidden="true"
+                  className="hidden sm:block"
+                />
               </span>
-              <div className="min-w-0">
-                <h2 className="font-display text-[15px] font-medium leading-tight tracking-[-0.01em] text-[#0E0E11]">
-                  Live AI camera demo
+              <div className="min-w-0 flex-1" aria-live="polite">
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[10.5px] font-semibold uppercase tracking-[0.2em] text-[#5b4bd6]">
+                  <span>Live AI camera demo</span>
+                  <span aria-hidden="true" className="text-[#b7b0e8]">
+                    ·
+                  </span>
+                  <span>{guideGroup?.label ?? "Feature guide"}</span>
+                  <span className="ml-0.5 inline-flex items-center gap-1 rounded-full border border-[#d6ceff] bg-[#efeaff] px-2 py-0.5 text-[9.5px] font-semibold tracking-[0.14em] text-[#5342c8]">
+                    <Sparkle size={10} weight="fill" aria-hidden="true" />
+                    Feature guide
+                  </span>
+                </p>
+                <h2 className="mt-1.5 font-display text-[19px] font-medium leading-tight tracking-[-0.02em] text-[#0E0E11] sm:text-[22px]">
+                  {activeGuide.headline}
                 </h2>
-                <p className="mt-1 text-[13px] leading-[1.6] text-[#62626a]">
-                  Allow camera access, pick a capability on the left and use the
-                  mode tabs above the feed. Draw directly on the feed to mark
-                  regions, seats or multi-point areas, upload a photo for face
-                  recognition or blacklist alerts, or open Camera Health to
-                  watch for a covered or moved camera. Everything runs locally
-                  in this browser.
+                <p className="mt-1.5 max-w-[96ch] text-[13px] leading-[1.6] text-[#4e4e58] sm:text-[13.5px]">
+                  {activeGuide.description}
                 </p>
               </div>
             </section>

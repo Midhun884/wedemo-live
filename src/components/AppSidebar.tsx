@@ -63,7 +63,7 @@ interface AppSidebarProps {
   onCollapse: () => void;
 }
 
-const FEATURE_ICONS: Record<FeatureId, typeof VideoCamera> = {
+export const FEATURE_ICONS: Record<FeatureId, typeof VideoCamera> = {
   live: VideoCamera,
   object: BoundingBox,
   face: ScanSmiley,

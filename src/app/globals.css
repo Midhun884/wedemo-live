@@ -231,6 +231,103 @@ canvas {
   background-color: rgba(255, 255, 255, 0.16) !important;
 }
 
+/* Dynamic feature guide above the dashboard: brand-purple glow, a one-time
+   light sweep and a pulsing icon each time the active capability changes. */
+.feature-guide {
+  border-color: rgba(165, 152, 255, 0.55) !important;
+  background-color: rgba(255, 255, 255, 0.58) !important;
+  background-image:
+    radial-gradient(
+      120% 160% at 0% 0%,
+      rgba(124, 108, 240, 0.22),
+      transparent 55%
+    ),
+    linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.82),
+      rgba(236, 232, 255, 0.6)
+    ) !important;
+  box-shadow:
+    0 0 0 1px rgba(124, 108, 240, 0.12),
+    0 24px 54px -26px rgba(84, 66, 210, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
+  animation: guide-glow 2.6s ease-out both;
+}
+
+.feature-guide::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.78) 46%,
+    rgba(140, 124, 255, 0.38) 52%,
+    transparent 68%
+  );
+  transform: translateX(-130%);
+  animation: guide-sweep 1.15s cubic-bezier(0.22, 0.61, 0.36, 1) 0.12s both;
+}
+
+.feature-guide-icon {
+  animation: guide-icon 2.2s ease-out 0.1s 2;
+}
+
+@keyframes guide-glow {
+  0% {
+    box-shadow:
+      0 0 0 0 rgba(124, 108, 240, 0.65),
+      0 0 64px 10px rgba(124, 108, 240, 0.5),
+      0 24px 54px -26px rgba(84, 66, 210, 0.55),
+      inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    transform: translateY(2px) scale(0.995);
+  }
+  35% {
+    box-shadow:
+      0 0 0 7px rgba(124, 108, 240, 0.28),
+      0 0 74px 14px rgba(124, 108, 240, 0.55),
+      0 24px 54px -26px rgba(84, 66, 210, 0.55),
+      inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    box-shadow:
+      0 0 0 0 rgba(124, 108, 240, 0),
+      0 24px 54px -26px rgba(84, 66, 210, 0.55),
+      0 0 0 1px rgba(124, 108, 240, 0.12),
+      inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    transform: none;
+  }
+}
+
+@keyframes guide-sweep {
+  0% {
+    transform: translateX(-130%);
+  }
+  100% {
+    transform: translateX(130%);
+  }
+}
+
+@keyframes guide-icon {
+  0% {
+    box-shadow:
+      0 0 0 0 rgba(124, 108, 240, 0.6),
+      0 16px 30px -12px rgba(84, 70, 220, 0.8);
+  }
+  70% {
+    box-shadow:
+      0 0 0 13px rgba(124, 108, 240, 0),
+      0 16px 30px -12px rgba(84, 70, 220, 0.8);
+  }
+  100% {
+    box-shadow:
+      0 0 0 0 rgba(124, 108, 240, 0),
+      0 16px 30px -12px rgba(84, 70, 220, 0.8);
+  }
+}
+
 /* Pills everywhere inside the glass UI: buttons, chips, number inputs and
    segmented controls become fully rounded like the reference design. */
 .glass-ui button {
