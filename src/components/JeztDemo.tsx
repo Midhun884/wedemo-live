@@ -22,19 +22,26 @@ import {
   type ActiveMode,
   type FeatureId,
 } from "@/lib/features";
+import { formatSeconds } from "@/lib/seat";
+import { formatTrackId } from "@/lib/tracker";
 import { AppSidebar } from "./AppSidebar";
 import { CameraCard } from "./CameraCard";
 import {
   ActiveModeCard,
+  BlacklistCard,
+  CapturedFacesCard,
+  CaptureSearchCard,
   ClassesCard,
   FrameCountCard,
   HealthStatusCard,
+  IntrusionCard,
   LiveDetectionsCard,
   ModelEngineCard,
   PeopleCard,
   RecentEventsCard,
   RegionsCard,
   SeatsCard,
+  StaffCard,
   WaitingCard,
 } from "./InsightCards";
 
@@ -76,6 +83,19 @@ export function JeztDemo() {
     savePendingPerson,
     cancelPendingRegistration,
     removeRegisteredPerson,
+    faceApiStatus,
+    photoProcessing,
+    photoError,
+    handleFacePhoto,
+    activeRecognitions,
+    blacklistPeople,
+    blacklistAlerts,
+    removeBlacklistPerson,
+    captures,
+    captureSearch,
+    clearCaptures,
+    searchCapturedFaces,
+    clearCaptureSearch,
     seatMode,
     setSeatMode,
     seatSeconds,
@@ -91,6 +111,21 @@ export function JeztDemo() {
     endSeatDraft,
     cancelSeatDraft,
     waiters,
+    intrusionAreas,
+    removeIntrusionArea,
+    intrusionAlerts,
+    staffArea,
+    staffStatus,
+    staffSeconds,
+    setStaffSeconds,
+    polygonDrawing,
+    polygonDraftCount,
+    togglePolygonDrawing,
+    addPolygonPoint,
+    updatePolygonCursor,
+    finishPolygon,
+    undoPolygonPoint,
+    clearPolygons,
     stageRef,
     videoRef,
     canvasRef,
@@ -119,7 +154,11 @@ export function JeztDemo() {
             activeFeature === "heatmap" ||
             activeFeature === "seat" ||
             activeFeature === "waiting" ||
-            activeFeature === "headcount"
+            activeFeature === "headcount" ||
+            activeFeature === "blacklist" ||
+            activeFeature === "deepsort" ||
+            activeFeature === "intrusion" ||
+            activeFeature === "staff"
           ? "detect"
           : "pass";
   const activeModelStatus: ModelStatus =
@@ -134,6 +173,35 @@ export function JeztDemo() {
       : seatAlerts.length === 1
         ? (seatAlerts[0].alertMessage ?? "Seat alert")
         : `${seatAlerts[0].alertMessage ?? "Seat alert"} (+${seatAlerts.length - 1} more)`;
+
+  const blacklistAlertInfo =
+    blacklistAlerts.length > 0
+      ? {
+          name: blacklistAlerts[0].name,
+          thumbnail: blacklistAlerts[0].thumbnail,
+          accuracy: blacklistAlerts[0].accuracy,
+          count: blacklistAlerts.length,
+        }
+      : null;
+
+  let intrusionAlertText: string | null = null;
+  if (intrusionAlerts.length > 0) {
+    const first = intrusionAlerts[0];
+    const areaIndex = intrusionAreas.findIndex((area) => area.id === first.areaId);
+    const who =
+      first.trackIds.length === 1
+        ? `Person · ID ${formatTrackId(first.trackIds[0])}`
+        : `${first.trackIds.length} people`;
+    const more =
+      intrusionAlerts.length > 1
+        ? ` (+${intrusionAlerts.length - 1} more ${intrusionAlerts.length - 1 === 1 ? "area" : "areas"})`
+        : "";
+    intrusionAlertText = `Intrusion detected · ${who} · Area ${areaIndex + 1}${more}`;
+  }
+
+  const staffAlertText = staffStatus.alert
+    ? `Staff missing from designated area · ${formatSeconds(staffStatus.threshold)}`
+    : null;
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -203,6 +271,9 @@ export function JeztDemo() {
           roiModel={roiModel}
           healthStatus={health.status}
           seatAlert={seatAlerts.length > 0}
+          blacklistAlert={blacklistAlerts.length > 0}
+          intrusionAlert={intrusionAlerts.length > 0}
+          staffAlert={staffStatus.alert}
           cameraMode={cameraMode}
           stats={stats}
           paused={paused}
@@ -461,8 +532,10 @@ export function JeztDemo() {
                 <p className="mt-1 text-[13px] leading-[1.55] text-[#6B726B]">
                   Allow camera access, pick a capability on the left and use the
                   mode tabs above the feed. Draw directly on the feed to mark
-                  regions or seats, or open Camera Health to watch for a covered
-                  or moved camera. Everything runs locally in this browser.
+                  regions, seats or multi-point areas, upload a photo for face
+                  recognition or blacklist alerts, or open Camera Health to
+                  watch for a covered or moved camera. Everything runs locally
+                  in this browser.
                 </p>
               </div>
             </section>
@@ -488,6 +561,24 @@ export function JeztDemo() {
                 updateSeatDraft={updateSeatDraft}
                 endSeatDraft={endSeatDraft}
                 cancelSeatDraft={cancelSeatDraft}
+                polygonDrawing={polygonDrawing}
+                polygonDraftCount={polygonDraftCount}
+                polygonAreasCount={
+                  activeFeature === "staff"
+                    ? staffArea
+                      ? 1
+                      : 0
+                    : intrusionAreas.length
+                }
+                blacklistAlert={blacklistAlertInfo}
+                polygonAlertText={
+                  activeFeature === "staff" ? staffAlertText : intrusionAlertText
+                }
+                onAddPolygonPoint={addPolygonPoint}
+                onUpdatePolygonCursor={updatePolygonCursor}
+                onFinishPolygon={finishPolygon}
+                onUndoPolygonPoint={undoPolygonPoint}
+                onTogglePolygonDrawing={togglePolygonDrawing}
                 onSelectObjectMode={setObjectMode}
                 onSelectFaceMode={setFaceMode}
                 onSelectRoiModel={setRoiModel}
@@ -527,6 +618,11 @@ export function JeztDemo() {
                   seatsCount={seats.length}
                   seatStatuses={seatStatuses}
                   waiters={waiters}
+                  blacklistAlerts={blacklistAlerts}
+                  captures={captures}
+                  intrusionAreasCount={intrusionAreas.length}
+                  intrusionAlerts={intrusionAlerts}
+                  staffStatus={staffStatus}
                 />
                 <RecentEventsCard events={events} />
                 {activeFeature === "object" ? (
@@ -552,14 +648,68 @@ export function JeztDemo() {
                   <div className="sm:col-span-2 xl:col-span-1">
                     <PeopleCard
                       registeredPeople={registeredPeople}
+                      activeRecognitions={activeRecognitions}
+                      faceApiStatus={faceApiStatus}
                       faceEnrolling={faceEnrolling}
                       pendingRegistration={pendingRegistration}
+                      photoProcessing={photoProcessing}
+                      photoError={photoError}
                       canRegister={cameraMode === "live" && !paused}
                       onStartEnrollment={startFaceEnrollment}
                       onCancelEnrollment={cancelFaceEnrollment}
+                      onUploadPhoto={(file) => handleFacePhoto(file, "people")}
                       onSaveName={savePendingPerson}
                       onCancelPending={cancelPendingRegistration}
                       onRemovePerson={removeRegisteredPerson}
+                    />
+                  </div>
+                ) : null}
+                {activeFeature === "blacklist" ? (
+                  <div className="sm:col-span-2 xl:col-span-1">
+                    <BlacklistCard
+                      people={blacklistPeople}
+                      alerts={blacklistAlerts}
+                      faceApiStatus={faceApiStatus}
+                      faceEnrolling={faceEnrolling}
+                      pendingRegistration={pendingRegistration}
+                      photoProcessing={photoProcessing}
+                      photoError={photoError}
+                      canRegister={cameraMode === "live" && !paused}
+                      onStartEnrollment={startFaceEnrollment}
+                      onCancelEnrollment={cancelFaceEnrollment}
+                      onUploadPhoto={(file) => handleFacePhoto(file, "blacklist")}
+                      onSaveName={savePendingPerson}
+                      onCancelPending={cancelPendingRegistration}
+                      onRemovePerson={removeBlacklistPerson}
+                    />
+                  </div>
+                ) : null}
+                {activeFeature === "deepsort" ? (
+                  <div className="sm:col-span-2 xl:col-span-1">
+                    <CapturedFacesCard
+                      captures={captures}
+                      onClear={clearCaptures}
+                    />
+                  </div>
+                ) : null}
+                {activeFeature === "intrusion" ? (
+                  <div className="sm:col-span-2 xl:col-span-1">
+                    <IntrusionCard
+                      areas={intrusionAreas}
+                      alerts={intrusionAlerts}
+                      onRemoveArea={removeIntrusionArea}
+                      onClear={clearPolygons}
+                    />
+                  </div>
+                ) : null}
+                {activeFeature === "staff" ? (
+                  <div className="sm:col-span-2 xl:col-span-1">
+                    <StaffCard
+                      area={staffArea}
+                      status={staffStatus}
+                      seconds={staffSeconds}
+                      onSetSeconds={setStaffSeconds}
+                      onClear={clearPolygons}
                     />
                   </div>
                 ) : null}
@@ -592,6 +742,17 @@ export function JeztDemo() {
               </div>
             </div>
 
+            {activeFeature === "deepsort" ? (
+              <div className="mt-4">
+                <CaptureSearchCard
+                  search={captureSearch}
+                  capturesCount={captures.length}
+                  onSearchFile={searchCapturedFaces}
+                  onClear={clearCaptureSearch}
+                />
+              </div>
+            ) : null}
+
             <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
               <FrameCountCard
                 activeFeature={activeFeature}
@@ -606,6 +767,12 @@ export function JeztDemo() {
                 seatMode={seatMode}
                 seatSeconds={seatSeconds}
                 waiters={waiters}
+                blacklistAlerts={blacklistAlerts}
+                captures={captures}
+                captureSearch={captureSearch}
+                intrusionAreasCount={intrusionAreas.length}
+                intrusionAlerts={intrusionAlerts}
+                staffStatus={staffStatus}
               />
               {activeFeature === "health" ? (
                 <HealthStatusCard health={health} onReset={resetHealthBaseline} />

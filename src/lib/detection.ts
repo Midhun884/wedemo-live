@@ -50,6 +50,31 @@ export interface WaitOverlay {
   timers: Record<number, TimerChip>;
 }
 
+export interface NormalizedPoint {
+  x: number;
+  y: number;
+}
+
+export interface PolygonAreaOverlay {
+  id: number;
+  points: NormalizedPoint[];
+  tone: "amber" | "green" | "red";
+  label: string;
+}
+
+export interface PolygonOverlay {
+  areas: PolygonAreaOverlay[];
+  /** Points placed so far while drawing, in display-normalized coordinates. */
+  draft: NormalizedPoint[];
+  cursor: NormalizedPoint | null;
+}
+
+export interface FaceTrackLabel {
+  text: string;
+  /** Red label, box and feed tint for blacklisted matches. */
+  alert?: boolean;
+}
+
 export interface SceneSnapshot {
   feature: DetectionKind;
   mode: ActiveMode;
@@ -57,8 +82,10 @@ export interface SceneSnapshot {
   sourceWidth: number;
   sourceHeight: number;
   mirrored: boolean;
-  /** Optional names assigned to face track IDs after recognition. */
-  trackNames?: Record<number, string>;
+  /** Optional labels for face track IDs: name + accuracy, or blacklist alert. */
+  trackLabels?: Record<number, FaceTrackLabel>;
+  /** Object track IDs drawn with red boxes and labels (intruders). */
+  alertTrackIds?: number[];
 }
 
 const BOX_GREEN = "#6BC63B";
@@ -68,6 +95,7 @@ const LABEL_RADIUS = 5;
 
 // Face overlays use blue boxes with red landmark dots.
 const FACE_BOX_BLUE = "#3B82F6";
+const FACE_BOX_RED = "#E5484D";
 const FACE_LABEL_BG = "rgba(228, 240, 255, 0.97)";
 const FACE_LABEL_TEXT = "#1D5FBF";
 const KNOWN_LABEL_BG = "rgba(29, 78, 216, 0.97)";
@@ -327,6 +355,9 @@ function drawObjectOverlay(
             typeof trackId === "number"
               ? `${baseLabel} · ID ${formatTrackId(trackId)}`
               : baseLabel,
+          alert:
+            typeof trackId === "number" &&
+            Boolean(scene.alertTrackIds?.includes(trackId)),
         },
       ];
     });
@@ -341,8 +372,8 @@ function drawObjectOverlay(
       item.rect.height,
       6,
     );
-    context.strokeStyle = BOX_GREEN;
-    context.lineWidth = 2;
+    context.strokeStyle = item.alert ? SEAT_ALERT_RED : BOX_GREEN;
+    context.lineWidth = item.alert ? 2.5 : 2;
     context.lineJoin = "round";
     context.stroke();
   }
@@ -356,6 +387,7 @@ function drawObjectOverlay(
       item.rect.y,
       canvasWidth,
       canvasHeight,
+      item.alert ? "red" : "green",
     );
   }
 }
@@ -387,20 +419,25 @@ function drawFaceOverlay(
           ),
         );
       const trackId = (detection as TrackedDetection).trackId;
-      const name = trackId !== undefined ? scene.trackNames?.[trackId] : undefined;
-      const label =
-        name && trackId !== undefined
-          ? `${name} · ID ${formatTrackId(trackId)}`
-          : trackId !== undefined
-            ? `Face · ID ${formatTrackId(trackId)}`
-            : "Face";
-      const palette: "blue" | "navy" = name ? "navy" : "blue";
+      const trackLabel =
+        trackId !== undefined ? scene.trackLabels?.[trackId] : undefined;
+      const label = trackLabel
+        ? trackLabel.text
+        : trackId !== undefined
+          ? `Face · ID ${formatTrackId(trackId)}`
+          : "Face";
+      const palette: "blue" | "navy" | "red" = trackLabel
+        ? trackLabel.alert
+          ? "red"
+          : "navy"
+        : "blue";
       return [
         {
           rect: mapBox(bbox, canvasWidth, map, scene.mirrored),
           points,
           label,
           palette,
+          alert: Boolean(trackLabel?.alert),
         },
       ];
     });
@@ -416,8 +453,8 @@ function drawFaceOverlay(
       face.rect.height,
       12,
     );
-    context.strokeStyle = FACE_BOX_BLUE;
-    context.lineWidth = 2;
+    context.strokeStyle = face.alert ? FACE_BOX_RED : FACE_BOX_BLUE;
+    context.lineWidth = face.alert ? 2.5 : 2;
     context.lineJoin = "round";
     context.stroke();
 
@@ -472,12 +509,14 @@ function drawNumberedFaceOverlay(
       const bbox = detection.boundingBox;
       if (!bbox) return [];
       const trackId = (detection as TrackedDetection).trackId;
-      const name = trackId !== undefined ? scene.trackNames?.[trackId] : undefined;
+      const trackLabel =
+        trackId !== undefined ? scene.trackLabels?.[trackId] : undefined;
       return [
         {
           rect: mapBox(bbox, canvasWidth, map, scene.mirrored),
           trackId,
-          name,
+          name: trackLabel?.text,
+          alert: Boolean(trackLabel?.alert),
         },
       ];
     })
@@ -493,8 +532,8 @@ function drawNumberedFaceOverlay(
       face.rect.height,
       12,
     );
-    context.strokeStyle = FACE_BOX_BLUE;
-    context.lineWidth = 2;
+    context.strokeStyle = face.alert ? FACE_BOX_RED : FACE_BOX_BLUE;
+    context.lineWidth = face.alert ? 2.5 : 2;
     context.lineJoin = "round";
     context.stroke();
   }
@@ -511,7 +550,7 @@ function drawNumberedFaceOverlay(
       face.rect.y,
       canvasWidth,
       canvasHeight,
-      face.name ? "navy" : "blue",
+      face.alert ? "red" : face.name ? "navy" : "blue",
     );
   });
 }
@@ -992,6 +1031,131 @@ function drawSeatPersonTimers(
   drawPersonTimerChips(context, canvasWidth, canvasHeight, map, scene, chips);
 }
 
+const POLYGON_TONES = {
+  amber: { stroke: "#F59E0B", fill: "rgba(245, 158, 11, 0.10)" },
+  green: { stroke: "#6BC63B", fill: "rgba(107, 198, 59, 0.10)" },
+  red: { stroke: "#E5484D", fill: "rgba(229, 72, 77, 0.14)" },
+} as const;
+
+function tracePolygonPath(
+  context: CanvasRenderingContext2D,
+  canvasWidth: number,
+  canvasHeight: number,
+  points: NormalizedPoint[],
+  close: boolean,
+) {
+  context.beginPath();
+  points.forEach((point, index) => {
+    const x = point.x * canvasWidth;
+    const y = point.y * canvasHeight;
+    if (index === 0) context.moveTo(x, y);
+    else context.lineTo(x, y);
+  });
+  if (close) context.closePath();
+}
+
+/** Multi-point polygon areas for Intrusion and the Staff Missing designated area. */
+function drawPolygonOverlay(
+  context: CanvasRenderingContext2D,
+  canvasWidth: number,
+  canvasHeight: number,
+  overlay: PolygonOverlay,
+) {
+  context.save();
+  for (const area of overlay.areas) {
+    if (area.points.length < 3) continue;
+    const tone = POLYGON_TONES[area.tone];
+    tracePolygonPath(context, canvasWidth, canvasHeight, area.points, true);
+    context.fillStyle = tone.fill;
+    context.fill();
+    context.strokeStyle = tone.stroke;
+    context.lineWidth = 2;
+    context.lineJoin = "round";
+    context.setLineDash([8, 5]);
+    context.stroke();
+    context.setLineDash([]);
+    for (const point of area.points) {
+      context.beginPath();
+      context.arc(
+        point.x * canvasWidth,
+        point.y * canvasHeight,
+        3.5,
+        0,
+        Math.PI * 2,
+      );
+      context.fillStyle = tone.stroke;
+      context.fill();
+    }
+  }
+
+  // Draft area while placing points, with a rubber-band line to the pointer.
+  const draft = overlay.draft;
+  if (draft.length > 0) {
+    const trail = overlay.cursor ? [...draft, overlay.cursor] : draft;
+    if (draft.length >= 3) {
+      tracePolygonPath(context, canvasWidth, canvasHeight, trail, true);
+      context.fillStyle = "rgba(245, 158, 11, 0.10)";
+      context.fill();
+    }
+    tracePolygonPath(context, canvasWidth, canvasHeight, trail, false);
+    context.strokeStyle = "#F59E0B";
+    context.lineWidth = 2;
+    context.lineJoin = "round";
+    context.setLineDash([5, 4]);
+    context.stroke();
+    context.setLineDash([]);
+    for (const point of draft) {
+      context.beginPath();
+      context.arc(
+        point.x * canvasWidth,
+        point.y * canvasHeight,
+        4,
+        0,
+        Math.PI * 2,
+      );
+      context.fillStyle = "#F59E0B";
+      context.fill();
+      context.strokeStyle = "#FFFFFF";
+      context.lineWidth = 1.5;
+      context.stroke();
+    }
+    if (overlay.cursor) {
+      context.beginPath();
+      context.arc(
+        overlay.cursor.x * canvasWidth,
+        overlay.cursor.y * canvasHeight,
+        3,
+        0,
+        Math.PI * 2,
+      );
+      context.fillStyle = "#FFFFFF";
+      context.fill();
+      context.strokeStyle = "#F59E0B";
+      context.lineWidth = 1.5;
+      context.stroke();
+    }
+  }
+
+  for (const area of overlay.areas) {
+    if (area.points.length === 0) continue;
+    const anchor = area.points.reduce((best, point) =>
+      point.y < best.y || (point.y === best.y && point.x < best.x)
+        ? point
+        : best,
+    );
+    drawLabel(
+      context,
+      area.label,
+      anchor.x * canvasWidth,
+      anchor.y * canvasHeight,
+      canvasWidth,
+      canvasHeight,
+      area.tone,
+    );
+  }
+  context.restore();
+}
+
 export function drawScene(
   context: CanvasRenderingContext2D,
   canvasWidth: number,
@@ -1001,6 +1165,7 @@ export function drawScene(
   roiOverlay: RoiOverlay | null = null,
   seatOverlay: SeatOverlay | null = null,
   waitOverlay: WaitOverlay | null = null,
+  polygonOverlay: PolygonOverlay | null = null,
 ) {
   context.clearRect(0, 0, canvasWidth, canvasHeight);
   if (!scene || scene.sourceWidth <= 0 || scene.sourceHeight <= 0) return;
@@ -1018,9 +1183,12 @@ export function drawScene(
     return;
   }
 
-  // ROI and seat frames sit under the detection labels so boxes stay readable.
+  // ROI, polygon and seat frames sit under the detection labels so boxes stay readable.
   if (roiOverlay) {
     drawRoiOverlay(context, canvasWidth, canvasHeight, roiOverlay);
+  }
+  if (polygonOverlay) {
+    drawPolygonOverlay(context, canvasWidth, canvasHeight, polygonOverlay);
   }
   if (seatOverlay) {
     drawSeatZones(context, canvasWidth, canvasHeight, seatOverlay);

@@ -71,27 +71,65 @@ The Health score card shows a 0–100 score derived from the scene-change delta 
 
 A sub-menu at the top of the feed switches between four modes:
 
-- **Detect** — draws a blue box, six red landmark dots (with no connecting lines), and a label on every face: `Face · ID 04` until that track is named, or `Meera · ID 04` once it has been linked to a registered person.
+- **Detect** — draws a blue box, six red landmark dots (with no connecting lines), and a label on every face: `Face · ID 04` until that track is named, or `Meera · 89%` once it has been linked to a registered person (accuracy shown).
 - **Blur** — blurs every detected face for privacy, with no boxes or labels.
 - **Pixelate** — pixelates every detected face, with no boxes or labels.
-- **Count** — draws a blue box on every face with its track ID as the box number; a named track shows the person's name instead.
+- **Count** — draws a blue box on every face with its track ID as the box number; a named track shows the person's name with accuracy instead.
 
-#### Register a face from the feed
+#### Face recognition with face-api.js (upload a photo or capture from the feed)
 
-The **People** card sits in the right column, under Recent events, whenever Face Detection is active.
+Face recognition uses **face-api.js** (`@vladmandic/face-api@1.7.15`): Tiny Face Detector, 68-point landmarks and the 128-D face recognition descriptor, loaded from jsDelivr and run locally.
 
-1. Choose **Register face from feed**. If another face mode is active the page switches to Detect so the boxes are visible.
-2. Click the face you want in the live feed. A yellow hint above the feed says `Click a face in the feed to register`.
-3. A small form appears in the People card with a cropped preview. Enter a name and choose **Save person** (up to 24 characters; saving the same name again updates that person's face).
-4. From then on, face tracks are compared with registered people a few times per second. When the **same track ID matches the same person three times**, the whole track ID is bound to that name and every later box for that track shows the name instead of `Face`.
+The **People** card sits in the right column under Recent events whenever Face Detection is active:
+
+1. **Upload photo** — choose a clear JPG/PNG/WebP of one person. The photo is re-framed on a padded square canvas and checked at a few scales/input sizes so tight crops are still detected. With a face found, a preview and name field appear; enter a name and choose **Save person** (up to 24 characters; saving the same name updates that person). If no face is found, the card explains that and nothing is saved.
+2. **Register face from feed** — alternatively click a face in the live feed to capture its photo + descriptor (switches to Detect mode if needed).
+3. Live faces are compared with registered people about every 220 ms. When the **same track ID matches the same person three times** (Euclidean descriptor distance ≤ 0.55), the track is named and every box reads `Meera · 89%`. The People list shows the photo, name and `In frame · 89% accuracy` while that person is on camera, or `Not in frame`.
+4. Accuracy = `round((1 − distance / (2 × 0.55)) × 100)`: an identical face is 100%, the match threshold sits at 50%.
 
 Details:
 
-- Registering is done from the stream itself; the thumbnail and face signature are stored only in this browser (`localStorage`) and survive a reload. Remove a person with the `×` button in the People list.
-- A face signature is built in code, with no extra model: the crop is squared and rotated upright using the eye line, sampled to 64×64, then reduced to a normalised 16×16 luminance map plus a coarse 4×4 colour layout. Matching uses cosine similarity with a 0.72 threshold.
-- Recognition runs during Face Detection (Detect, Blur, Pixelate and Count) and with the Face option in ROI Detection. Unknown faces still get stable track IDs.
-- Track IDs and name bindings restart when you switch section or mode, pause/resume, or clear regions. Registered people remain.
-- Recognition events appear in Recent events as `Meera recognized · ID 04`; registration and removal log `Face registered: Meera` / `Person removed: Meera`.
+- People, photos and descriptors are stored only in this browser (`localStorage`, key `jezt-registered-people-v2`) and survive a reload. Remove a person with `×`.
+- Recognition runs during Face Detection (Detect, Blur, Pixelate, Count), ROI Detection with the Face option, Blacklist and DeepSORT Tracking. Unknown faces still get stable track IDs.
+- Track bindings restart when you switch section or mode, pause/resume, or clear regions. Registered people remain.
+- Events: `Meera recognized · 89% · ID 04`, `Face registered: Meera`, `Face updated: Meera`, `Person removed: Meera`.
+
+### Blacklist
+
+A working watchlist built on the same face recognition pipeline:
+
+1. Open **Blacklist** and use **Upload photo to blacklist** (or **Pick face from feed**) in the **Blacklist** card under Recent events. Name the person and choose **Save person**.
+2. Live faces are matched against blacklisted descriptors with the same three-match rule and 0.55 threshold.
+3. When a blacklisted person is detected, the feed turns red-tinted and a red alert panel appears on the **left of the feed** with the uploaded photo, `Blacklisted person detected`, the person's name and accuracy. The blacklisted face box and label also turn red.
+4. The **Blacklist** card row shows `Detected · 89% accuracy`, the sidebar Blacklist item gets a red dot, the **Blacklist watch** card counts matches (`1 / 3 in frame`), and a red event `Blacklisted person detected · Meera · 89%` is logged. The alert clears when the person leaves the frame.
+5. Blacklisted people persist in this browser (`jezt-blacklist-v1`); remove one with `×` in the card.
+
+### DeepSORT Tracking (continuous capture + photo search)
+
+A working section for capturing faces over time and finding a person in the captured gallery:
+
+- Every tracked face is captured as a 128 px photo with its face-api.js embedding every ~3 seconds while it stays in frame (immediately on first sight), up to 48 captures per session. Nothing is written to disk.
+- The **Captured faces** card in the right column shows every capture as a photo grid, newest first, with `ID 02` and the capture time. **Clear** empties the gallery.
+- **Find a face in captured photos** sits at the bottom of the page. Upload a photo of a person; its face embedding is compared with every captured face (threshold 0.55) and **matches are shown as photos at the bottom**, ordered by time (newest first), each with ID, accuracy and capture time. New captures are checked automatically while a search photo is active. **Clear search** resets the search.
+- Cards: **Live tracked faces**, **Captures stored**, **Active mode** and **Processing** rows for face detection, continuous capture and photo search.
+
+### Intrusion
+
+A working polygon-zone intrusion detector:
+
+1. Open **Intrusion**. Click on the feed to place points around an area — as many as needed (3 to 12; up to 4 areas). A rubber-band line follows the pointer.
+2. Use **Undo point** to remove the last point, **Finish area** to close the polygon (needs at least 3 points), **Cancel** / **Mark area** to pause or resume placing points, and **Clear areas** in the **Intrusion areas** card to remove everything.
+3. Each tracked person is checked each frame: when their box **centre** falls inside a polygon, the area turns red (`Intrusion · Area 1`), the intruder's box and label turn red, a red banner reads `Intrusion detected · Person · ID 02 · Area 1`, the sidebar item gets a red dot, the **Intrusion alerts** and **Monitored areas** cards update, and a red event is logged.
+4. Alerts stay while someone is inside and clear (event `Intrusion cleared · Area 1`) after a short 0.6 s grace once the area is empty. The **Intrusion areas** card lists each area with point count or `Intrusion · 1 person` and a remove button.
+
+### Staff Missing
+
+A working designated-area presence check:
+
+1. Open **Staff Missing**. Click points on the feed to outline the designated area and choose **Finish area** (marking a new area replaces the previous one; **Clear area** removes it).
+2. Set **Alert after** seconds (1–600, default 10) in the **Designated area** card.
+3. If any tracked person's box centre is inside the area, the area turns green (`Staff present`), the card shows `Staff present` and the number of people inside, and the last person seen is captured as a photo with `Last seen · Person · ID 02 … At 14:12:03`.
+4. When nobody is detected inside for the set number of seconds, the area turns red (`Staff missing`), a red banner reads `Staff missing from designated area · 10s`, the sidebar gets a red dot, the **Staff coverage** card shows `Missing`, **Time without staff** fills to the threshold, and a red event `Staff missing from designated area for 10s` is logged. Someone entering the area clears the alert (`Staff present — missing alert cleared`).
 
 ### Seat Occupancy
 
@@ -139,10 +177,10 @@ Both sections detect **heads** with the `tinylens/head-detector-small` int8 ONNX
 
 - **Live detections / Live stream / Camera health / Live heat map** — count and breakdown for detection sections, a stream summary for Live Feed, the current Normal / Covered / Moved state for Camera Health, or the number of people feeding the heat map.
 - **Recent events** — a live log of detections, tracked IDs, face registration/recognition, ROI changes, heat resets, cover/movement alerts, feature switches, mode changes, and pause/resume actions.
-- **Stream quality / Health score / People count / Face count / People in frame / Seat occupancy / Time rule / Waiting now / Longest wait / Head count / Heads in frame** — adapts to the active section. For Live Feed it shows the real camera resolution (for example `720p`); for Camera Health it shows a 0–100 health score; for Heat Map it counts people feeding the overlay; for Seat Occupancy it shows occupied / total seats and the seconds rule; for Person Waiting it shows the current wait count and longest wait; for Head Count it shows the head count and time in frame.
+- **Stream quality / Health score / People count / Face count / People in frame / Seat occupancy / Time rule / Waiting now / Longest wait / Head count / Heads in frame / Blacklist watch / Faces in frame / Live tracked faces / Captures stored / Photo match results / Intrusion alerts / Monitored areas / Staff coverage / Time without staff** — adapts to the active section. For Live Feed it shows the real camera resolution (for example `720p`); for Camera Health it shows a 0–100 health score; for Seat Occupancy it shows occupied / total seats and the seconds rule; for Person Waiting / Head Count it shows wait timers, snapshots and counts; for Blacklist it counts blacklisted matches and faces in frame; for DeepSORT Tracking it shows tracked faces, stored captures and matches for an uploaded photo; for Intrusion it shows active intruders and marked areas; for Staff Missing it shows coverage state and time without staff.
 - **Active mode / Camera health** — describes the selected feed mode in plain language, or the camera-health state with a Reset baseline action. Heat Map also shows the ramp legend and a Reset heat action. Seat Occupancy describes the active seat rule.
-- **Classes** (Object Detection), **Regions** (ROI Detection), **People** (Face Detection), **Seats** (Seat Occupancy), **People waiting** (Person Waiting) and **Heads in frame** (Head Count) — contextual cards in the right column under Recent events.
-- **Processing** — local processing summary, measured latency, stable ID tracking row for object sections, and heuristic analysis row for Camera Health.
+- **Classes** (Object Detection), **Regions** (ROI Detection), **People** (Face Detection), **Blacklist**, **Captured faces** (DeepSORT Tracking), **Seats** (Seat Occupancy), **People waiting** (Person Waiting), **Heads in frame** (Head Count), **Intrusion areas** (Intrusion) and **Designated area** (Staff Missing) — contextual cards in the right column under Recent events, with photos for people, blacklist entries and captured faces.
+- **Processing** — local processing summary, measured latency, stable ID tracking row for object sections, head detection rows for Person Waiting / Head Count, face matching rows for Blacklist, capture/search rows for DeepSORT Tracking, area checks for Intrusion / Staff Missing, and heuristic analysis row for Camera Health.
 - **Local processing** — Pause / Resume feed, local frame rate, and Collapse sidebar.
 
 ### Other controls
@@ -156,7 +194,7 @@ Both sections detect **heads** with the `tinylens/head-detector-small` int8 ONNX
 
 The left rail lists the remaining capabilities under **Later**. They are visibly disabled and are not wired to detection yet:
 
-Loitering, Multiple Person, Intrusion, Missing Object, Visitor Count, Heat Maps, Staff Missing from Designated Area, Attendance, DeepSORT Tracking, Blacklist, Helmet & Mask.
+Loitering, Multiple Person, Missing Object, Visitor Count, Heat Maps, Attendance, Helmet & Mask.
 
 ## Privacy
 
@@ -166,6 +204,8 @@ All inference runs in the browser through WebAssembly/WebGL. Video frames never 
 - The WASM runtime is fetched from jsDelivr: `@mediapipe/tasks-vision@1.5.0`.
 - Detection files are fetched from Google Cloud Storage.
 - Head detection loads ONNX Runtime Web from jsDelivr (`onnxruntime-web@1.31.1`) and the quantized head-detector model from Hugging Face (`tinylens/head-detector-small`).
+- Face recognition loads face-api.js and its Tiny Face Detector, 68-point landmark and face recognition models from jsDelivr (`@vladmandic/face-api@1.7.15`).
+- Uploaded photos and captured frames are processed in the browser and never uploaded. Registered people, blacklisted people and their descriptors live in this browser's `localStorage`; DeepSORT captures live in memory for the session only.
 
 Because those files come from a CDN, the first detection load needs an internet connection. If that request fails, the camera overlay shows a retry action. Live Feed and Camera Health do not require those files once the page itself has loaded.
 
@@ -185,6 +225,8 @@ Face Detection detects faces and landmarks; it does not identify who a person is
 - TypeScript
 - Tailwind CSS 4
 - `@mediapipe/tasks-vision` 1.5.0
+- ONNX Runtime Web 1.31.1 (CDN script) + `tinylens/head-detector-small` int8 ONNX model
+- face-api.js via `@vladmandic/face-api` 1.7.15 (CDN script + models)
 - `@phosphor-icons/react` for the line icon set
 
 ## Local development
@@ -224,17 +266,18 @@ src/
     page.tsx             renders the client demo shell
   components/
     JeztDemo.tsx         app shell, top bar, responsive sidebar drawer, popovers
-    AppSidebar.tsx       logo, Live Feed / Object / Face / ROI / Camera Health / Heat Map / Seat Occupancy, Later list, processing card
-    CameraCard.tsx       live header, feed-mode tabs, ROI + seat toolbar, face-register click target, health / heat / seat HUDs
-    InsightCards.tsx     detections, events, classes, regions, people, seats, counts, health, heat, active mode, processing
+    AppSidebar.tsx       logo, working capabilities, alert dots, Later list, processing card
+    CameraCard.tsx       live header, feed-mode tabs, ROI / seat / polygon toolbars, face capture click, blacklist + alert HUDs
+    InsightCards.tsx     detections, events, classes, regions, people, blacklist, captured faces, photo search, seats, waiting, intrusion, staff, counts, active mode, processing
   hooks/
-    useVisionDemo.ts     camera, detection, classes, modes, ROI, seat occupancy, tracking, face registration/recognition, health, heat
+    useVisionDemo.ts     camera, detection, classes, modes, ROI, seats, tracking, face-api.js matching, capture gallery, polygons, timers, health, heat
   lib/
-    detection.ts         canvas overlays, count boxes, blur / pixelate / empty, ROI, seat zones, person timer chips, named face labels
+    detection.ts         canvas overlays, count boxes, blur / pixelate / empty, ROI, polygon areas, seat zones, person timer chips, face labels
     tracker.ts           motion tracker (two-stage association, Hungarian assignment, miss buffer)
-    faceSignature.ts     upright 64x64 face crop, luminance + colour descriptor and cosine similarity
+    faceRecognition.ts   face-api.js loader/session, padded multi-pass photo detection, 128-D descriptors, distance/accuracy, face thumbnails
     headDetector.ts      ONNX Runtime Web + tinylens head detector (640x640 input, 300 queries, score filter)
     waiting.ts           wait clock and language formatting, person/head snapshot capture
+    polygon.ts           point-in-polygon test for Intrusion and Staff Missing areas
     health.ts            edge count, brightness, scene delta and cover/move heuristics
     heatmap.ts           96x64 person-centroid heat grid, dwell accumulation, cooling and thermal overlay
     seat.ts              seat rule types and seconds formatting
@@ -251,5 +294,5 @@ The favicon in `src/app/icon.png` is derived from the supplied JEZT mark.
 - A short **Live AI camera demo** panel above the dashboard explains what the page does and how to use it: allow camera access, pick a capability on the left, use the mode tabs above the feed, draw regions or seats on the feed, and open Camera Health for cover or movement alerts.
 - The capability rail is a drawer below 1024px and a static rail above it.
 - Typography: Sora for the wordmark, IBM Plex Sans for interface text, JetBrains Mono for timecode and event timestamps.
-- Confidence percentages are intentionally not shown anywhere in the interface.
-- Object overlays use green boxes and labels; Face overlays use blue boxes and labels with red landmark dots.
+- Object and face detection confidence scores are intentionally not shown. The only percentages are the face-recognition **match accuracy** requested for uploaded photos (Face Detection and Blacklist).
+- Object overlays use green boxes and labels; Face overlays use blue boxes and labels with red landmark dots, turning red for blacklisted matches; polygon areas use amber, green and red outlines.

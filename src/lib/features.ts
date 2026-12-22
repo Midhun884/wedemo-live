@@ -7,7 +7,11 @@ export type FeatureId =
   | "heatmap"
   | "seat"
   | "waiting"
-  | "headcount";
+  | "headcount"
+  | "deepsort"
+  | "blacklist"
+  | "intrusion"
+  | "staff";
 export type ModelId = "object" | "face" | "head";
 export type DetectionKind = "object" | "face";
 export type RoiModel = "object" | "face";
@@ -39,6 +43,11 @@ export const FEATURES: readonly FeatureMeta[] = [
     detectionLabel: "Face Detection",
   },
   {
+    id: "blacklist",
+    name: "Blacklist",
+    detectionLabel: "Blacklist",
+  },
+  {
     id: "roi",
     name: "ROI Detection",
     detectionLabel: "ROI Detection",
@@ -67,6 +76,21 @@ export const FEATURES: readonly FeatureMeta[] = [
     id: "headcount",
     name: "Head Count",
     detectionLabel: "Head Count",
+  },
+  {
+    id: "deepsort",
+    name: "DeepSORT Tracking",
+    detectionLabel: "DeepSORT Tracking",
+  },
+  {
+    id: "intrusion",
+    name: "Intrusion",
+    detectionLabel: "Intrusion",
+  },
+  {
+    id: "staff",
+    name: "Staff Missing",
+    detectionLabel: "Staff Missing",
   },
 ] as const;
 
@@ -208,13 +232,9 @@ export interface PlannedFeature {
 export const PLANNED_FEATURES: readonly PlannedFeature[] = [
   { name: "Loitering", icon: "walk" },
   { name: "Multiple Person", icon: "usersThree" },
-  { name: "Intrusion", icon: "shield" },
   { name: "Missing Object", icon: "package" },
   { name: "Visitor Count", icon: "visitors" },
-  { name: "Staff Missing from Designated Area", icon: "userMinus" },
   { name: "Attendance", icon: "calendar" },
-  { name: "DeepSORT Tracking", icon: "path" },
-  { name: "Blacklist", icon: "prohibit" },
   { name: "Helmet & Mask", icon: "hardHat" },
 ] as const;
 
@@ -227,9 +247,23 @@ export function modelIdForFeature(
   roiModel: RoiModel = "object",
 ): ModelId {
   if (id === "waiting" || id === "headcount") return "head";
-  if (id === "face") return "face";
+  if (id === "face" || id === "blacklist" || id === "deepsort") return "face";
   if (id === "roi") return roiModel === "face" ? "face" : "object";
   return "object";
+}
+
+export type RecognitionContext = "people" | "blacklist" | "deepsort" | "roi";
+
+/** Which face list face-api.js should compare live faces against, if any. */
+export function recognitionContextForFeature(
+  id: FeatureId,
+  roiModel: RoiModel = "object",
+): RecognitionContext | null {
+  if (id === "face") return "people";
+  if (id === "blacklist") return "blacklist";
+  if (id === "deepsort") return "deepsort";
+  if (id === "roi" && roiModel === "face") return "roi";
+  return null;
 }
 
 export function modelForFeature(
@@ -245,7 +279,8 @@ export function kindForFeature(
 ): DetectionKind | null {
   if (id === "live" || id === "health") return null;
   if (id === "roi") return roiModel === "face" ? "face" : "object";
-  return id === "face" ? "face" : "object";
+  if (id === "face" || id === "blacklist" || id === "deepsort") return "face";
+  return "object";
 }
 
 export function isHeatmapFeature(id: FeatureId): id is "heatmap" {

@@ -3,22 +3,35 @@
 import { useState } from "react";
 import {
   ArrowCounterClockwise,
+  Camera,
   Check,
   ScanSmiley,
+  Trash,
+  UploadSimple,
   User,
+  WarningCircle,
   X,
 } from "@phosphor-icons/react";
 
 import type {
+  BlacklistAlert,
+  BlacklistPerson,
   CameraMode,
+  CaptureRecord,
+  CaptureSearchState,
   DemoEvent,
   DemoStats,
   EventTone,
+  FaceRecognitionStatus,
   HealthState,
+  IntrusionAreaAlert,
   ModelStatus,
   PendingFaceRegistration,
+  PersonPresence,
   RegisteredPerson,
+  RoiPolygon,
   SeatStatus,
+  StaffStatus,
   StreamInfo,
   WaiterInfo,
 } from "@/hooks/useVisionDemo";
@@ -93,6 +106,11 @@ export function LiveDetectionsCard({
   seatsCount,
   seatStatuses,
   waiters,
+  blacklistAlerts,
+  captures,
+  intrusionAreasCount,
+  intrusionAlerts,
+  staffStatus,
 }: {
   activeFeature: FeatureId;
   activeMode: ActiveMode;
@@ -106,6 +124,11 @@ export function LiveDetectionsCard({
   seatsCount: number;
   seatStatuses: SeatStatus[];
   waiters: WaiterInfo[];
+  blacklistAlerts: BlacklistAlert[];
+  captures: CaptureRecord[];
+  intrusionAreasCount: number;
+  intrusionAlerts: IntrusionAreaAlert[];
+  staffStatus: StaffStatus;
 }) {
   if (activeFeature === "live") {
     const ready = isReady(activeFeature, cameraMode, modelStatus, stats);
@@ -148,6 +171,138 @@ export function LiveDetectionsCard({
         </h2>
         <p className="mt-3.5 text-[36px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
           {count ?? "—"}
+        </p>
+        <p className="mt-2 text-[13px] leading-[1.45] text-[#6B726B]">
+          {summary}
+        </p>
+      </section>
+    );
+  }
+
+  if (activeFeature === "blacklist") {
+    const ready = isReady(activeFeature, cameraMode, modelStatus, stats);
+    const alertCount = ready ? blacklistAlerts.length : 0;
+    const faceCount = ready ? stats.count : null;
+    const summary = !ready
+      ? waitingLabel(activeFeature, cameraMode, modelStatus)
+      : alertCount > 0
+        ? `${blacklistAlerts[0].name} · ${blacklistAlerts[0].accuracy}% accuracy${alertCount > 1 ? ` · +${alertCount - 1} more` : ""}`
+        : faceCount === 0
+          ? "No faces detected"
+          : "No blacklisted people in frame";
+
+    return (
+      <section aria-label="Blacklist watch" className={CARD}>
+        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+          Blacklist watch
+        </h2>
+        <p
+          className={`mt-3.5 text-[36px] font-semibold leading-none tracking-[-0.02em] tabular-nums ${
+            alertCount > 0 ? "text-[#B42318]" : "text-[#1A1D1A]"
+          }`}
+        >
+          {ready ? alertCount : "—"}
+          {ready && faceCount !== null ? (
+            <span className="ml-1.5 text-[18px] font-medium tracking-normal text-[#8A918A]">
+              / {faceCount} in frame
+            </span>
+          ) : null}
+        </p>
+        <p className="mt-2 text-[13px] leading-[1.45] text-[#6B726B]">
+          {summary}
+        </p>
+      </section>
+    );
+  }
+
+  if (activeFeature === "deepsort") {
+    const ready = isReady(activeFeature, cameraMode, modelStatus, stats);
+    const faces = ready ? stats.count : null;
+    const summary = !ready
+      ? waitingLabel(activeFeature, cameraMode, modelStatus)
+      : faces === 0
+        ? "No faces in frame · captured photos stay stored"
+        : `${faces} ${faces === 1 ? "face" : "faces"} tracked · ${captures.length} ${captures.length === 1 ? "capture" : "captures"} stored`;
+
+    return (
+      <section aria-label="Live tracked faces" className={CARD}>
+        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+          Live tracked faces
+        </h2>
+        <p className="mt-3.5 text-[36px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
+          {faces ?? "—"}
+        </p>
+        <p className="mt-2 text-[13px] leading-[1.45] text-[#6B726B]">
+          {summary}
+        </p>
+      </section>
+    );
+  }
+
+  if (activeFeature === "intrusion") {
+    const ready = isReady(activeFeature, cameraMode, modelStatus, stats);
+    const activeCount = ready
+      ? intrusionAlerts.reduce((sum, alert) => sum + alert.trackIds.length, 0)
+      : 0;
+    const summary = !ready
+      ? waitingLabel(activeFeature, cameraMode, modelStatus)
+      : intrusionAreasCount === 0
+        ? "Mark an area with multiple points to start monitoring"
+        : activeCount > 0
+          ? `Intrusion detected · ${activeCount} ${activeCount === 1 ? "person" : "people"} inside marked areas`
+          : "No intrusion detected";
+
+    return (
+      <section aria-label="Intrusion alerts" className={CARD}>
+        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+          Intrusion alerts
+        </h2>
+        <p
+          className={`mt-3.5 text-[36px] font-semibold leading-none tracking-[-0.02em] tabular-nums ${
+            activeCount > 0 ? "text-[#B42318]" : "text-[#1A1D1A]"
+          }`}
+        >
+          {ready ? activeCount : "—"}
+        </p>
+        <p className="mt-2 text-[13px] leading-[1.45] text-[#6B726B]">
+          {summary}
+        </p>
+      </section>
+    );
+  }
+
+  if (activeFeature === "staff") {
+    const ready = isReady(activeFeature, cameraMode, modelStatus, stats);
+    const state = !ready
+      ? waitingLabel(activeFeature, cameraMode, modelStatus)
+      : !staffStatus.hasArea
+        ? "No area marked"
+        : staffStatus.alert
+          ? "Missing"
+          : staffStatus.present
+            ? "Present"
+            : "Watching";
+    const summary = !ready
+      ? waitingLabel(activeFeature, cameraMode, modelStatus)
+      : !staffStatus.hasArea
+        ? "Mark the designated area on the feed to start"
+        : staffStatus.alert
+          ? `No staff detected inside the designated area for ${formatSeconds(staffStatus.missingSeconds)}`
+          : staffStatus.present
+            ? `${staffStatus.presentCount} ${staffStatus.presentCount === 1 ? "person" : "people"} inside the designated area`
+            : `No one inside · alert in ${formatSeconds(Math.max(0, staffStatus.threshold - staffStatus.missingSeconds))}`;
+
+    return (
+      <section aria-label="Staff coverage" className={CARD}>
+        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+          Staff coverage
+        </h2>
+        <p
+          className={`mt-3.5 text-[30px] font-semibold leading-none tracking-[-0.02em] ${
+            ready && staffStatus.alert ? "text-[#B42318]" : "text-[#1A1D1A]"
+          }`}
+        >
+          {state}
         </p>
         <p className="mt-2 text-[13px] leading-[1.45] text-[#6B726B]">
           {summary}
@@ -682,6 +837,239 @@ export function SeatsCard({
   );
 }
 
+export function IntrusionCard({
+  areas,
+  alerts,
+  onRemoveArea,
+  onClear,
+}: {
+  areas: RoiPolygon[];
+  alerts: IntrusionAreaAlert[];
+  onRemoveArea: (id: number) => void;
+  onClear: () => void;
+}) {
+  return (
+    <section aria-label="Intrusion areas" className={`${CARD} flex flex-col`}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+          Intrusion areas
+        </h2>
+        <span className="whitespace-nowrap text-[11.5px] text-[#858C85]">
+          {areas.length} of 4
+        </span>
+      </div>
+
+      {areas.length === 0 ? (
+        <p className="mt-3 text-[13px] leading-[1.55] text-[#6B726B]">
+          No areas marked yet. Click points on the feed to outline an area, add
+          as many points as you need, then choose Finish area.
+        </p>
+      ) : (
+        <ul className="mt-3 flex flex-col gap-1.5">
+          {areas.map((area, index) => {
+            const active = alerts.find((item) => item.areaId === area.id);
+            const people = active?.trackIds.length ?? 0;
+            return (
+              <li
+                key={area.id}
+                className={`flex items-center gap-2 rounded-[8px] border px-2.5 py-2 ${
+                  active
+                    ? "border-[#F1C7C2] bg-[#FDF1EF]"
+                    : "border-[#E3E7E1] bg-[#F8F9F7]"
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`h-2.5 w-2.5 shrink-0 rounded-[3px] ${
+                    active ? "bg-[#E5484D]" : "bg-[#F59E0B]"
+                  }`}
+                />
+                <span className="text-[13px] font-medium text-[#2B302B]">
+                  Area {index + 1}
+                </span>
+                <span
+                  className={`ml-auto whitespace-nowrap text-[11.5px] tabular-nums ${
+                    active ? "font-medium text-[#B42318]" : "text-[#6B726B]"
+                  }`}
+                >
+                  {active
+                    ? `Intrusion · ${people} ${people === 1 ? "person" : "people"}`
+                    : `${area.points.length} points`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onRemoveArea(area.id)}
+                  aria-label={`Remove intrusion area ${index + 1}`}
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[#6B726B] transition-colors duration-150 hover:bg-white hover:text-[#1B1F1B]"
+                >
+                  <X size={14} weight="bold" aria-hidden="true" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {areas.length > 0 ? (
+        <button
+          type="button"
+          onClick={onClear}
+          className="mt-3 inline-flex h-9 items-center justify-center gap-1.5 self-start rounded-[8px] border border-[#DDE2DC] bg-white px-3 text-[12.5px] font-medium text-[#4A514A] transition-colors duration-150 hover:bg-[#F1F3EF]"
+        >
+          <Trash size={14} aria-hidden="true" />
+          Clear areas
+        </button>
+      ) : null}
+
+      <p className="mt-3 text-[12px] leading-relaxed text-[#858C85]">
+        A person is inside an area when their box centre falls inside the
+        polygon. Alerts fire as soon as a detected person enters and clear when
+        the area is empty.
+      </p>
+    </section>
+  );
+}
+
+export function StaffCard({
+  area,
+  status,
+  seconds,
+  onSetSeconds,
+  onClear,
+}: {
+  area: RoiPolygon | null;
+  status: StaffStatus;
+  seconds: number;
+  onSetSeconds: (seconds: number) => void;
+  onClear: () => void;
+}) {
+  return (
+    <section aria-label="Designated area" className={`${CARD} flex flex-col`}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+          Designated area
+        </h2>
+        <span
+          className={`whitespace-nowrap rounded-full px-2 py-1 text-[11px] font-medium leading-none ${
+            status.alert
+              ? "bg-[#FDF1EF] text-[#B42318]"
+              : status.present
+                ? "bg-[#F3FBEE] text-[#2D5A24]"
+                : "bg-[#F1F3EF] text-[#6B726B]"
+          }`}
+        >
+          {!area
+            ? "Not marked"
+            : status.alert
+              ? "Staff missing"
+              : status.present
+                ? "Staff present"
+                : "Watching"}
+        </span>
+      </div>
+
+      {!area ? (
+        <p className="mt-3 text-[13px] leading-[1.55] text-[#6B726B]">
+          No designated area yet. Click points on the feed to outline where
+          staff should be, add as many points as you need, then choose Finish
+          area.
+        </p>
+      ) : (
+        <p
+          className={`mt-3 rounded-[10px] border px-3 py-2.5 text-[13px] leading-[1.5] ${
+            status.alert
+              ? "border-[#F1C7C2] bg-[#FDF1EF] text-[#8A1F16]"
+              : "border-[#E3E7E1] bg-[#F8F9F7] text-[#2B302B]"
+          }`}
+        >
+          {status.alert
+            ? `No staff detected inside for ${formatSeconds(status.missingSeconds)}.`
+            : status.present
+              ? `${status.presentCount} ${status.presentCount === 1 ? "staff member" : "staff members"} detected inside the area.`
+              : `No one inside · alert in ${formatSeconds(Math.max(0, status.threshold - status.missingSeconds))}.`}
+        </p>
+      )}
+
+      <label className="mt-3 flex items-center justify-between gap-3">
+        <span className="text-[12px] font-medium text-[#5C635C]">
+          Alert after
+        </span>
+        <span className="inline-flex items-center gap-2">
+          <input
+            type="number"
+            min={1}
+            max={600}
+            step={1}
+            value={seconds}
+            onChange={(event) => onSetSeconds(Number(event.target.value))}
+            aria-label="Staff alert seconds"
+            className="h-9 w-20 rounded-[8px] border border-[#DDE2DC] bg-white text-center text-[13px] tabular-nums text-[#1B1F1B] focus:border-[#9BC985] focus:outline-none focus:ring-2 focus:ring-[#6CC63B]/20"
+          />
+          <span className="text-[12.5px] text-[#6B726B]">seconds</span>
+        </span>
+      </label>
+
+      {area ? (
+        <div className="mt-3 flex items-center justify-between gap-2 rounded-[8px] border border-[#E3E7E1] bg-[#F8F9F7] px-2.5 py-2">
+          <span className="text-[12.5px] text-[#5C635C]">
+            Area marked · {area.points.length} points
+          </span>
+          <button
+            type="button"
+            onClick={onClear}
+            className="inline-flex h-7 items-center rounded-[6px] border border-[#DDE2DC] bg-white px-2 text-[11.5px] font-medium text-[#4A514A] transition-colors duration-150 hover:bg-[#F1F3EF]"
+          >
+            Clear area
+          </button>
+        </div>
+      ) : null}
+
+      {status.lastSeen ? (
+        <div className="mt-3 flex items-center gap-2.5 rounded-[10px] border border-[#E3E7E1] bg-[#F8F9F7] p-2">
+          {status.lastSeen.thumbnail ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={status.lastSeen.thumbnail}
+              alt={`Last person seen in the area, ID ${formatTrackId(status.lastSeen.trackId)}`}
+              className="h-11 w-11 shrink-0 rounded-[7px] border border-[#E3E7E1] object-cover"
+            />
+          ) : (
+            <span
+              aria-hidden="true"
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-[7px] border border-[#E3E7E1] bg-white text-[#858C85]"
+            >
+              <User size={18} aria-hidden="true" />
+            </span>
+          )}
+          <div className="min-w-0">
+            <p className="text-[12.5px] font-medium leading-tight text-[#2B302B]">
+              Last seen · Person · ID {formatTrackId(status.lastSeen.trackId)}
+            </p>
+            <p className="mt-1 text-[11.5px] leading-none text-[#858C85]">
+              {status.present
+                ? "Currently in the designated area"
+                : `At ${status.lastSeen.timeLabel}${
+                    status.secondsSinceLastSeen !== null
+                      ? ` · ${formatSeconds(status.secondsSinceLastSeen)} ago`
+                      : ""
+                  }`}
+            </p>
+          </div>
+        </div>
+      ) : area ? (
+        <p className="mt-3 text-[12px] leading-relaxed text-[#858C85]">
+          No one has been seen inside the designated area yet.
+        </p>
+      ) : null}
+
+      <p className="mt-3 text-[12px] leading-relaxed text-[#858C85]">
+        Any tracked person inside the area keeps it covered. When nobody is
+        detected inside for the set time, a staff missing alert fires.
+      </p>
+    </section>
+  );
+}
+
 export function WaitingCard({
   waiters,
   cameraMode,
@@ -773,6 +1161,71 @@ export function WaitingCard({
   );
 }
 
+function PhotoUploadButton({
+  label,
+  busyLabel,
+  ariaLabel,
+  disabled,
+  busy,
+  onFile,
+  tone = "dark",
+}: {
+  label: string;
+  busyLabel: string;
+  ariaLabel: string;
+  disabled: boolean;
+  busy: boolean;
+  onFile: (file: File) => void;
+  tone?: "dark" | "light";
+}) {
+  const inactive = disabled || busy;
+  return (
+    <label
+      className={`relative inline-flex h-9 w-full items-center justify-center gap-2 rounded-[8px] px-3 text-[12.5px] font-medium transition-colors duration-150 ${
+        tone === "dark"
+          ? "bg-[#1D201D] text-white hover:bg-[#2B2F2B]"
+          : "border border-[#DDE2DC] bg-white text-[#2A2F2A] hover:bg-[#F1F3EF]"
+      } ${inactive ? "cursor-default opacity-55" : "cursor-pointer"}`}
+    >
+      <UploadSimple size={15} weight="bold" aria-hidden="true" />
+      {busy ? busyLabel : label}
+      <input
+        type="file"
+        accept="image/*"
+        aria-label={ariaLabel}
+        disabled={inactive}
+        className="sr-only"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) onFile(file);
+        }}
+      />
+    </label>
+  );
+}
+
+function RecognitionNote({
+  status,
+}: {
+  status: FaceRecognitionStatus;
+}) {
+  if (status === "ready") return null;
+  return (
+    <p
+      className={`mt-2 rounded-[8px] px-3 py-2 text-[12px] leading-[1.45] ${
+        status === "loading"
+          ? "border border-[#DDE2DC] bg-[#F8F9F7] text-[#6B726B]"
+          : "border border-[#F1C7C2] bg-[#FDF1EF] text-[#A1281D]"
+      }`}
+    >
+      {status === "loading"
+        ? "Face recognition is loading…"
+        : "Face recognition couldn't start. Check your connection and retry from the camera overlay."}
+    </p>
+  );
+}
+
 function RegistrationForm({
   pending,
   onCreate,
@@ -782,7 +1235,7 @@ function RegistrationForm({
   onCreate: (name: string) => void;
   onCancel: () => void;
 }) {
-  const [name, setName] = useState("");
+  const [name, setName] = useState(pending.suggestedName ?? "");
 
   return (
     <form
@@ -800,9 +1253,12 @@ function RegistrationForm({
           className="h-14 w-14 shrink-0 rounded-[8px] border border-[#E3E7E1] object-cover"
         />
         <div className="min-w-0 flex-1">
+          <span className="block text-[11px] font-medium uppercase tracking-[0.06em] text-[#858C85]">
+            {pending.source === "photo" ? "From uploaded photo" : "From live feed"}
+          </span>
           <label
             htmlFor="person-name"
-            className="text-[12px] font-medium text-[#5C635C]"
+            className="mt-1 block text-[12px] font-medium text-[#5C635C]"
           >
             Name this person
           </label>
@@ -842,25 +1298,38 @@ function RegistrationForm({
 
 export function PeopleCard({
   registeredPeople,
+  activeRecognitions,
+  faceApiStatus,
   faceEnrolling,
   pendingRegistration,
+  photoProcessing,
+  photoError,
   canRegister,
   onStartEnrollment,
   onCancelEnrollment,
+  onUploadPhoto,
   onSaveName,
   onCancelPending,
   onRemovePerson,
 }: {
   registeredPeople: RegisteredPerson[];
+  activeRecognitions: PersonPresence[];
+  faceApiStatus: FaceRecognitionStatus;
   faceEnrolling: boolean;
   pendingRegistration: PendingFaceRegistration | null;
+  photoProcessing: boolean;
+  photoError: string | null;
   canRegister: boolean;
   onStartEnrollment: () => void;
   onCancelEnrollment: () => void;
+  onUploadPhoto: (file: File) => void;
   onSaveName: (name: string) => void;
   onCancelPending: () => void;
   onRemovePerson: (id: string) => void;
 }) {
+  const peoplePending =
+    pendingRegistration?.target === "people" ? pendingRegistration : null;
+
   return (
     <section aria-label="People" className={`${CARD} flex flex-col`}>
       <div className="flex items-center justify-between gap-3">
@@ -874,46 +1343,75 @@ export function PeopleCard({
 
       {registeredPeople.length === 0 ? (
         <p className="mt-3 text-[13px] leading-[1.55] text-[#6B726B]">
-          No one registered yet. Add a face from the live feed and that person
-          will be marked whenever they are recognised.
+          No one registered yet. Upload a photo of a person, or capture their
+          face from the feed, and they will be shown with an accuracy score
+          whenever they appear in the live feed.
         </p>
       ) : (
         <ul className="mt-3 flex flex-col gap-1.5">
-          {registeredPeople.map((person) => (
-            <li
-              key={person.id}
-              className="flex items-center gap-2.5 rounded-[8px] border border-[#E3E7E1] bg-[#F8F9F7] p-1.5 pr-2"
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={person.thumbnail}
-                alt=""
-                className="h-9 w-9 shrink-0 rounded-[6px] border border-[#E3E7E1] object-cover"
-              />
-              <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-[#2B302B]">
-                {person.name}
-              </span>
-              <button
-                type="button"
-                onClick={() => onRemovePerson(person.id)}
-                aria-label={`Remove ${person.name}`}
-                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[#6B726B] transition-colors duration-150 hover:bg-white hover:text-[#1B1F1B]"
+          {registeredPeople.map((person) => {
+            const live = activeRecognitions.find(
+              (item) => item.personId === person.id,
+            );
+            return (
+              <li
+                key={person.id}
+                className={`flex items-center gap-2.5 rounded-[8px] border p-1.5 pr-2 ${
+                  live
+                    ? "border-[#BFE3AE] bg-[#F1FAEB]"
+                    : "border-[#E3E7E1] bg-[#F8F9F7]"
+                }`}
               >
-                <X size={14} weight="bold" aria-hidden="true" />
-              </button>
-            </li>
-          ))}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={person.thumbnail}
+                  alt={`${person.name} photo`}
+                  className="h-11 w-11 shrink-0 rounded-[6px] border border-[#E3E7E1] object-cover"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13px] font-medium leading-tight text-[#2B302B]">
+                    {person.name}
+                  </p>
+                  <p
+                    className={`mt-1 flex items-center gap-1.5 text-[11.5px] leading-none ${
+                      live ? "font-medium text-[#2C7A16]" : "text-[#858C85]"
+                    }`}
+                  >
+                    {live ? (
+                      <>
+                        <span
+                          aria-hidden="true"
+                          className="h-1.5 w-1.5 rounded-full bg-[#67C23A]"
+                        />
+                        In frame · {live.accuracy}% accuracy
+                      </>
+                    ) : (
+                      "Not in frame"
+                    )}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onRemovePerson(person.id)}
+                  aria-label={`Remove ${person.name}`}
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[#6B726B] transition-colors duration-150 hover:bg-white hover:text-[#1B1F1B]"
+                >
+                  <X size={14} weight="bold" aria-hidden="true" />
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
 
-      {pendingRegistration ? (
+      {peoplePending ? (
         <RegistrationForm
-          key={pendingRegistration.id}
-          pending={pendingRegistration}
+          key={peoplePending.id}
+          pending={peoplePending}
           onCreate={onSaveName}
           onCancel={onCancelPending}
         />
-      ) : faceEnrolling ? (
+      ) : faceEnrolling && !photoProcessing ? (
         <div className="mt-3">
           <p className="rounded-[8px] border border-[#F1E0BC] bg-[#FEF8EA] px-3 py-2 text-[12.5px] leading-[1.45] text-[#8A5A12]">
             Click a face in the feed to capture it.
@@ -927,21 +1425,409 @@ export function PeopleCard({
           </button>
         </div>
       ) : (
-        <button
-          type="button"
-          onClick={onStartEnrollment}
-          disabled={!canRegister}
-          className="mt-3 inline-flex h-9 w-full items-center justify-center gap-2 rounded-[8px] bg-[#1D201D] px-3 text-[12.5px] font-medium text-white transition-colors duration-150 hover:bg-[#2B2F2B] disabled:cursor-default disabled:bg-[#DDE1DC] disabled:text-[#8A918A]"
+        <div className="mt-3 flex flex-col gap-2">
+          <PhotoUploadButton
+            label="Upload photo"
+            busyLabel="Finding face in photo…"
+            ariaLabel="Upload person photo"
+            disabled={!canRegister || faceApiStatus !== "ready"}
+            busy={photoProcessing}
+            onFile={onUploadPhoto}
+          />
+          <button
+            type="button"
+            onClick={onStartEnrollment}
+            disabled={!canRegister || faceApiStatus !== "ready" || photoProcessing}
+            className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-[8px] border border-[#DDE2DC] bg-white px-3 text-[12.5px] font-medium text-[#2A2F2A] transition-colors duration-150 hover:bg-[#F1F3EF] disabled:cursor-default disabled:opacity-50"
+          >
+            <ScanSmiley size={15} weight="bold" aria-hidden="true" />
+            Register face from feed
+          </button>
+        </div>
+      )}
+
+      {photoError ? (
+        <p
+          role="alert"
+          className="mt-2 rounded-[8px] border border-[#F1C7C2] bg-[#FDF1EF] px-3 py-2 text-[12px] leading-[1.45] text-[#A1281D]"
         >
-          <ScanSmiley size={15} weight="bold" aria-hidden="true" />
-          Register face from feed
-        </button>
+          {photoError}
+        </p>
+      ) : null}
+      <RecognitionNote status={faceApiStatus} />
+
+      <p className="mt-3 text-[12px] leading-relaxed text-[#858C85]">
+        Faces are matched locally with face-api.js descriptors; three matching
+        frames name the track and show its accuracy. People and photos stay in
+        this browser.
+      </p>
+    </section>
+  );
+}
+
+export function BlacklistCard({
+  people,
+  alerts,
+  faceApiStatus,
+  faceEnrolling,
+  pendingRegistration,
+  photoProcessing,
+  photoError,
+  canRegister,
+  onStartEnrollment,
+  onCancelEnrollment,
+  onUploadPhoto,
+  onSaveName,
+  onCancelPending,
+  onRemovePerson,
+}: {
+  people: BlacklistPerson[];
+  alerts: BlacklistAlert[];
+  faceApiStatus: FaceRecognitionStatus;
+  faceEnrolling: boolean;
+  pendingRegistration: PendingFaceRegistration | null;
+  photoProcessing: boolean;
+  photoError: string | null;
+  canRegister: boolean;
+  onStartEnrollment: () => void;
+  onCancelEnrollment: () => void;
+  onUploadPhoto: (file: File) => void;
+  onSaveName: (name: string) => void;
+  onCancelPending: () => void;
+  onRemovePerson: (id: string) => void;
+}) {
+  const blacklistPending =
+    pendingRegistration?.target === "blacklist" ? pendingRegistration : null;
+
+  return (
+    <section aria-label="Blacklist" className={`${CARD} flex flex-col`}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+          Blacklist
+        </h2>
+        <span className="whitespace-nowrap text-[11.5px] text-[#858C85]">
+          {people.length} {people.length === 1 ? "person" : "people"}
+        </span>
+      </div>
+
+      {people.length === 0 ? (
+        <p className="mt-3 text-[13px] leading-[1.55] text-[#6B726B]">
+          No one blacklisted yet. Upload a photo of a person to watch for. If
+          they appear in the live feed, a red alert shows their photo on the
+          left of the feed.
+        </p>
+      ) : (
+        <ul className="mt-3 flex flex-col gap-1.5">
+          {people.map((person) => {
+            const alert = alerts.find((item) => item.personId === person.id);
+            return (
+              <li
+                key={person.id}
+                className={`flex items-center gap-2.5 rounded-[8px] border p-1.5 pr-2 ${
+                  alert
+                    ? "border-[#F1C7C2] bg-[#FDF1EF]"
+                    : "border-[#E3E7E1] bg-[#F8F9F7]"
+                }`}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={person.thumbnail}
+                  alt={`${person.name} blacklist photo`}
+                  className="h-11 w-11 shrink-0 rounded-[6px] border border-[#E3E7E1] object-cover"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13px] font-medium leading-tight text-[#2B302B]">
+                    {person.name}
+                  </p>
+                  <p
+                    className={`mt-1 flex items-center gap-1.5 text-[11.5px] leading-none ${
+                      alert
+                        ? "font-semibold text-[#B42318]"
+                        : "text-[#858C85]"
+                    }`}
+                  >
+                    {alert ? (
+                      <>
+                        <WarningCircle size={13} weight="fill" aria-hidden="true" />
+                        Detected · {alert.accuracy}% accuracy
+                      </>
+                    ) : (
+                      "Not in frame"
+                    )}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onRemovePerson(person.id)}
+                  aria-label={`Remove ${person.name} from blacklist`}
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[#6B726B] transition-colors duration-150 hover:bg-white hover:text-[#1B1F1B]"
+                >
+                  <X size={14} weight="bold" aria-hidden="true" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {blacklistPending ? (
+        <RegistrationForm
+          key={blacklistPending.id}
+          pending={blacklistPending}
+          onCreate={onSaveName}
+          onCancel={onCancelPending}
+        />
+      ) : faceEnrolling && !photoProcessing ? (
+        <div className="mt-3">
+          <p className="rounded-[8px] border border-[#F1E0BC] bg-[#FEF8EA] px-3 py-2 text-[12.5px] leading-[1.45] text-[#8A5A12]">
+            Click a face in the feed to add that person to the blacklist.
+          </p>
+          <button
+            type="button"
+            onClick={onCancelEnrollment}
+            className="mt-2 inline-flex h-9 w-full items-center justify-center rounded-[8px] border border-[#DDE2DC] bg-white px-3 text-[12.5px] font-medium text-[#4A514A] transition-colors duration-150 hover:bg-[#F1F3EF]"
+          >
+            Cancel
+          </button>
+        </div>
+      ) : (
+        <div className="mt-3 flex flex-col gap-2">
+          <PhotoUploadButton
+            label="Upload photo to blacklist"
+            busyLabel="Finding face in photo…"
+            ariaLabel="Upload blacklist photo"
+            disabled={!canRegister || faceApiStatus !== "ready"}
+            busy={photoProcessing}
+            onFile={onUploadPhoto}
+          />
+          <button
+            type="button"
+            onClick={onStartEnrollment}
+            disabled={!canRegister || faceApiStatus !== "ready" || photoProcessing}
+            className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-[8px] border border-[#DDE2DC] bg-white px-3 text-[12.5px] font-medium text-[#2A2F2A] transition-colors duration-150 hover:bg-[#F1F3EF] disabled:cursor-default disabled:opacity-50"
+          >
+            <Camera size={15} weight="bold" aria-hidden="true" />
+            Pick face from feed
+          </button>
+        </div>
+      )}
+
+      {photoError ? (
+        <p
+          role="alert"
+          className="mt-2 rounded-[8px] border border-[#F1C7C2] bg-[#FDF1EF] px-3 py-2 text-[12px] leading-[1.45] text-[#A1281D]"
+        >
+          {photoError}
+        </p>
+      ) : null}
+      <RecognitionNote status={faceApiStatus} />
+
+      <p className="mt-3 text-[12px] leading-relaxed text-[#858C85]">
+        A live face that matches a blacklisted photo on three frames triggers
+        &ldquo;Blacklisted person detected&rdquo; with the uploaded photo and
+        accuracy. The list stays in this browser.
+      </p>
+    </section>
+  );
+}
+
+export function CapturedFacesCard({
+  captures,
+  onClear,
+}: {
+  captures: CaptureRecord[];
+  onClear: () => void;
+}) {
+  return (
+    <section aria-label="Captured faces" className={`${CARD} flex flex-col`}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+          Captured faces
+        </h2>
+        <span className="flex items-center gap-2 whitespace-nowrap text-[11.5px] text-[#858C85]">
+          {captures.length} saved
+          {captures.length > 0 ? (
+            <button
+              type="button"
+              onClick={onClear}
+              className="inline-flex h-6 items-center rounded-[6px] border border-[#DDE2DC] bg-white px-2 text-[11px] font-medium text-[#4A514A] transition-colors duration-150 hover:bg-[#F1F3EF]"
+            >
+              Clear
+            </button>
+          ) : null}
+        </span>
+      </div>
+
+      {captures.length === 0 ? (
+        <p className="mt-3 text-[13px] leading-[1.55] text-[#6B726B]">
+          No captured faces yet. Every tracked face is captured as a photo with
+          its face embedding while DeepSORT Tracking is active.
+        </p>
+      ) : (
+        <ul
+          aria-label="Captured face photos"
+          className="mt-3 grid grid-cols-3 gap-1.5"
+        >
+          {captures.map((capture) => (
+            <li
+              key={capture.id}
+              className="relative overflow-hidden rounded-[8px] border border-[#E3E7E1] bg-[#F8F9F7]"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={capture.thumbnail}
+                alt={`Captured face ID ${formatTrackId(capture.trackId)} at ${capture.timeLabel}`}
+                className="aspect-square w-full object-cover"
+              />
+              <span className="absolute left-1 top-1 rounded-[4px] bg-[#0B0D14]/75 px-1 py-0.5 font-mono text-[9.5px] leading-none text-white">
+                ID {formatTrackId(capture.trackId)}
+              </span>
+              <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-1 pb-1 pt-3 font-mono text-[9.5px] leading-none text-white">
+                {capture.timeLabel}
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
 
       <p className="mt-3 text-[12px] leading-relaxed text-[#858C85]">
-        A tracked face is named after three matching frames. Names and face
-        signatures stay in this browser.
+        Newest first. Photos and embeddings are kept in memory for this
+        session, up to 48 captures.
       </p>
+    </section>
+  );
+}
+
+export function CaptureSearchCard({
+  search,
+  capturesCount,
+  onSearchFile,
+  onClear,
+}: {
+  search: CaptureSearchState;
+  capturesCount: number;
+  onSearchFile: (file: File) => void;
+  onClear: () => void;
+}) {
+  return (
+    <section aria-label="Photo match results" className={`${CARD} flex flex-col`}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+            Find a face in captured photos
+          </h2>
+          <p className="mt-1.5 text-[12.5px] leading-none text-[#6B726B]">
+            Upload a photo and matches appear here as photos, newest first.
+          </p>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="w-[190px] max-w-full">
+            <PhotoUploadButton
+              label={
+                search.status === "ready" || search.status === "error"
+                  ? "Choose another photo"
+                  : "Upload photo to search"
+              }
+              busyLabel="Finding face in photo…"
+              ariaLabel="Upload photo to search captured faces"
+              disabled={search.status === "processing"}
+              busy={search.status === "processing"}
+              onFile={onSearchFile}
+              tone="light"
+            />
+          </div>
+          {search.status === "ready" || search.status === "error" ? (
+            <button
+              type="button"
+              onClick={onClear}
+              className="inline-flex h-9 items-center rounded-[8px] border border-[#DDE2DC] bg-white px-3 text-[12.5px] font-medium text-[#4A514A] transition-colors duration-150 hover:bg-[#F1F3EF]"
+            >
+              Clear search
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      {search.status === "error" && search.error ? (
+        <p
+          role="alert"
+          className="mt-3 rounded-[8px] border border-[#F1C7C2] bg-[#FDF1EF] px-3 py-2 text-[12.5px] leading-[1.45] text-[#A1281D]"
+        >
+          {search.error}
+        </p>
+      ) : null}
+
+      {search.status === "ready" ? (
+        <div className="mt-4 flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            {search.thumbnail ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={search.thumbnail}
+                alt="Uploaded search photo face"
+                className="h-14 w-14 shrink-0 rounded-[10px] border border-[#E3E7E1] object-cover"
+              />
+            ) : null}
+            <div>
+              <p className="text-[14px] font-semibold leading-none text-[#1B1F1B]">
+                {search.matches.length}{" "}
+                {search.matches.length === 1 ? "match" : "matches"} in{" "}
+                {capturesCount} captured{" "}
+                {capturesCount === 1 ? "photo" : "photos"}
+              </p>
+              <p className="mt-1.5 text-[12px] leading-none text-[#6B726B]">
+                Ordered by time · newest first · matches update as new faces
+                are captured
+              </p>
+            </div>
+          </div>
+
+          {search.matches.length === 0 ? (
+            <p className="rounded-[10px] border border-[#E3E7E1] bg-[#F8F9F7] px-3 py-3 text-[13px] leading-[1.5] text-[#6B726B]">
+              No matching faces in the captured photos yet. New captures are
+              compared with the uploaded photo automatically.
+            </p>
+          ) : (
+            <ul
+              aria-label="Matched captured faces"
+              className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6"
+            >
+              {search.matches.map((match) => (
+                <li
+                  key={match.capture.id}
+                  className="relative overflow-hidden rounded-[10px] border border-[#E3E7E1] bg-[#F8F9F7]"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={match.capture.thumbnail}
+                    alt={`Match: face ID ${formatTrackId(match.capture.trackId)} at ${match.capture.timeLabel}, ${match.accuracy}% accuracy`}
+                    className="aspect-square w-full object-cover"
+                  />
+                  <span className="absolute left-1.5 top-1.5 rounded-[5px] bg-[#0B0D14]/75 px-1.5 py-0.5 font-mono text-[10px] leading-none text-white">
+                    ID {formatTrackId(match.capture.trackId)}
+                  </span>
+                  <span className="absolute right-1.5 top-1.5 rounded-[5px] bg-[#F3FBEE]/95 px-1.5 py-0.5 text-[10.5px] font-semibold leading-none text-[#2D5A24]">
+                    {match.accuracy}%
+                  </span>
+                  <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-1.5 pb-1.5 pt-4 font-mono text-[10px] leading-none text-white">
+                    {match.capture.timeLabel}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : search.status === "processing" ? (
+        <p className="mt-3 rounded-[10px] border border-[#E3E7E1] bg-[#F8F9F7] px-3 py-3 text-[13px] leading-[1.5] text-[#6B726B]">
+          Finding the face in that photo…
+        </p>
+      ) : search.status === "idle" ? (
+        <p className="mt-3 rounded-[10px] border border-[#E3E7E1] bg-[#F8F9F7] px-3 py-3 text-[13px] leading-[1.5] text-[#6B726B]">
+          {capturesCount === 0
+            ? "Captured photos will appear on the right as faces are tracked. Upload a photo here at any time to search them."
+            : "Upload a clear, front-facing photo. Matches from the captured faces appear here as photos with time, ID and accuracy."}
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -959,6 +1845,12 @@ export function FrameCountCard({
   seatMode,
   seatSeconds,
   waiters,
+  blacklistAlerts,
+  captures,
+  captureSearch,
+  intrusionAreasCount,
+  intrusionAlerts,
+  staffStatus,
 }: {
   activeFeature: FeatureId;
   activeMode: ActiveMode;
@@ -972,8 +1864,165 @@ export function FrameCountCard({
   seatMode: SeatRuleMode;
   seatSeconds: number;
   waiters: WaiterInfo[];
+  blacklistAlerts: BlacklistAlert[];
+  captures: CaptureRecord[];
+  captureSearch: CaptureSearchState;
+  intrusionAreasCount: number;
+  intrusionAlerts: IntrusionAreaAlert[];
+  staffStatus: StaffStatus;
 }) {
   const ready = isReady(activeFeature, cameraMode, modelStatus, stats);
+
+  if (activeFeature === "blacklist") {
+    const count = ready ? stats.count : null;
+    const ratio = count && count > 0 ? 1 : 0;
+    return (
+      <section aria-label="Faces in frame" className={`${CARD} flex flex-col`}>
+        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+          Faces in frame
+        </h2>
+        <p className="mt-4 text-[34px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
+          {count ?? "—"}
+        </p>
+        <div
+          className="mt-4 h-2 w-full overflow-hidden rounded-full bg-[#E9ECE7]"
+          role="img"
+          aria-label={`${count ?? 0} faces in frame`}
+        >
+          <div
+            className="h-full origin-left rounded-full bg-[#67C23A] transition-transform duration-300 ease-out"
+            style={{ transform: `scaleX(${ratio})` }}
+          />
+        </div>
+        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#6B726B]">
+          {!ready
+            ? waitingLabel(activeFeature, cameraMode, modelStatus)
+            : count
+              ? blacklistAlerts.length > 0
+                ? `${blacklistAlerts.length} blacklisted ${blacklistAlerts.length === 1 ? "match" : "matches"} in frame`
+                : "No blacklisted match in frame"
+              : "No faces detected yet"}
+        </p>
+      </section>
+    );
+  }
+
+  if (activeFeature === "deepsort") {
+    const total = captures.length;
+    const ratio = total > 0 ? 1 : 0;
+    return (
+      <section aria-label="Captures stored" className={`${CARD} flex flex-col`}>
+        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+          Captures stored
+        </h2>
+        <p className="mt-4 text-[34px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
+          {total}
+        </p>
+        <div
+          className="mt-4 h-2 w-full overflow-hidden rounded-full bg-[#E9ECE7]"
+          role="img"
+          aria-label={`${total} captured faces stored`}
+        >
+          <div
+            className="h-full origin-left rounded-full bg-[#67C23A] transition-transform duration-300 ease-out"
+            style={{ transform: `scaleX(${ratio})` }}
+          />
+        </div>
+        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#6B726B]">
+          {!ready
+            ? waitingLabel(activeFeature, cameraMode, modelStatus)
+            : total === 0
+              ? "Captures appear as tracked faces are detected"
+              : captureSearch.status === "ready"
+                ? `${captureSearch.matches.length} ${captureSearch.matches.length === 1 ? "match" : "matches"} for the uploaded photo`
+                : "Faces are captured every few seconds"}
+        </p>
+      </section>
+    );
+  }
+
+  if (activeFeature === "intrusion") {
+    const activeCount = intrusionAlerts.reduce(
+      (sum, alert) => sum + alert.trackIds.length,
+      0,
+    );
+    return (
+      <section aria-label="Monitored areas" className={`${CARD} flex flex-col`}>
+        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+          Monitored areas
+        </h2>
+        <p className="mt-4 text-[34px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
+          {intrusionAreasCount}
+        </p>
+        <div
+          className="mt-4 h-2 w-full overflow-hidden rounded-full bg-[#E9ECE7]"
+          role="img"
+          aria-label={`${intrusionAreasCount} marked areas`}
+        >
+          <div
+            className="h-full origin-left rounded-full bg-[#F59E0B] transition-transform duration-300 ease-out"
+            style={{ transform: `scaleX(${intrusionAreasCount > 0 ? 1 : 0})` }}
+          />
+        </div>
+        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#6B726B]">
+          {!ready
+            ? waitingLabel(activeFeature, cameraMode, modelStatus)
+            : intrusionAreasCount === 0
+              ? "No areas marked yet"
+              : activeCount > 0
+                ? `Intrusion in progress · ${activeCount} ${activeCount === 1 ? "person" : "people"} inside`
+                : "All marked areas are clear"}
+        </p>
+      </section>
+    );
+  }
+
+  if (activeFeature === "staff") {
+    const threshold = staffStatus.threshold;
+    const missing = staffStatus.hasArea ? staffStatus.missingSeconds : 0;
+    const ratio = threshold > 0 ? Math.min(1, missing / threshold) : 0;
+    return (
+      <section
+        aria-label="Time without staff"
+        className={`${CARD} flex flex-col`}
+      >
+        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+          Time without staff
+        </h2>
+        <p className="mt-4 text-[34px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
+          {ready && staffStatus.hasArea ? formatSeconds(missing) : "—"}
+        </p>
+        <div
+          className="mt-4 h-2 w-full overflow-hidden rounded-full bg-[#E9ECE7]"
+          role="img"
+          aria-label={`${Math.round(ratio * 100)}% of the staff alert time elapsed`}
+        >
+          <div
+            className="h-full origin-left rounded-full transition-transform duration-300 ease-out"
+            style={{
+              backgroundColor: staffStatus.alert
+                ? "#E5484D"
+                : staffStatus.present
+                  ? "#67C23A"
+                  : "#F3B63F",
+              transform: `scaleX(${ratio})`,
+            }}
+          />
+        </div>
+        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#6B726B]">
+          {!ready
+            ? waitingLabel(activeFeature, cameraMode, modelStatus)
+            : !staffStatus.hasArea
+              ? "Mark the designated area to start"
+              : staffStatus.alert
+                ? `Alert threshold ${formatSeconds(threshold)} reached`
+                : staffStatus.present
+                  ? "Staff present in the designated area"
+                  : `Alert after ${formatSeconds(Math.max(0, threshold - missing))} more without staff`}
+        </p>
+      </section>
+    );
+  }
 
   if (activeFeature === "waiting") {
     const longest =
@@ -1329,6 +2378,22 @@ export function ActiveModeCard({
     title = "Head detection & count";
     description =
       "Detects every head, gives each one a stable ID and a live timer above it, and lists each head with a snapshot, ID and time in frame on the right.";
+  } else if (activeFeature === "blacklist") {
+    title = "Blacklist watch";
+    description =
+      "Detects faces, matches them against blacklisted photos and shows a red alert with the person's photo on the left of the feed.";
+  } else if (activeFeature === "deepsort") {
+    title = "DeepSORT capture & search";
+    description =
+      "Tracks every face, captures photos and face embeddings continuously, and searches the captured gallery against an uploaded photo.";
+  } else if (activeFeature === "intrusion") {
+    title = "Intrusion detection";
+    description =
+      "Watches the marked multi-point areas and raises an alert whenever a detected person is inside one of them.";
+  } else if (activeFeature === "staff") {
+    title = "Staff missing";
+    description =
+      "Watches the designated area with multiple points and alerts when no person is detected inside for the set time.";
   } else if (activeFeature === "heatmap") {
     title = "Person heat map";
     description =
@@ -1509,6 +2574,42 @@ export function ModelEngineCard({
       "Head detection",
       statusRow,
       "Head IDs + timers + snapshots",
+      "Runs locally in this browser",
+    ];
+  } else if (activeFeature === "blacklist") {
+    const statusRow =
+      latency !== null ? `${latency} ms latency` : "Measuring latency…";
+    rows = [
+      "Face detection",
+      statusRow,
+      "Blacklist face matching",
+      "Runs locally in this browser",
+    ];
+  } else if (activeFeature === "deepsort") {
+    const statusRow =
+      latency !== null ? `${latency} ms latency` : "Measuring latency…";
+    rows = [
+      "Face detection",
+      statusRow,
+      "Continuous capture + photo search",
+      "Runs locally in this browser",
+    ];
+  } else if (activeFeature === "intrusion") {
+    const statusRow =
+      latency !== null ? `${latency} ms latency` : "Measuring latency…";
+    rows = [
+      "On-device detection",
+      statusRow,
+      "Polygon area checks",
+      "Runs locally in this browser",
+    ];
+  } else if (activeFeature === "staff") {
+    const statusRow =
+      latency !== null ? `${latency} ms latency` : "Measuring latency…";
+    rows = [
+      "On-device detection",
+      statusRow,
+      "Area presence check",
       "Runs locally in this browser",
     ];
   } else {

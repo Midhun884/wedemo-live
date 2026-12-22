@@ -49,6 +49,9 @@ interface AppSidebarProps {
   roiModel: RoiModel;
   healthStatus: HealthStatus;
   seatAlert: boolean;
+  blacklistAlert: boolean;
+  intrusionAlert: boolean;
+  staffAlert: boolean;
   cameraMode: CameraMode;
   stats: DemoStats;
   paused: boolean;
@@ -67,6 +70,10 @@ const FEATURE_ICONS: Record<FeatureId, typeof VideoCamera> = {
   seat: Armchair,
   waiting: Timer,
   headcount: UsersFour,
+  deepsort: Path,
+  blacklist: Prohibit,
+  intrusion: ShieldWarning,
+  staff: UserMinus,
 };
 
 const PLANNED_ICONS: Record<PlannedIcon, typeof Timer> = {
@@ -93,6 +100,9 @@ export function AppSidebar({
   roiModel,
   healthStatus,
   seatAlert,
+  blacklistAlert,
+  intrusionAlert,
+  staffAlert,
   cameraMode,
   stats,
   paused,
@@ -194,8 +204,18 @@ export function AppSidebar({
                 ? modelStatus[modelIdForFeature(feature.id, roiModel)] ===
                   "loading"
                 : false;
-              const showHealthAlert = feature.id === "health" && healthAlert;
-              const showSeatAlert = feature.id === "seat" && seatAlert;
+              const alertLabel =
+                feature.id === "health" && healthAlert
+                  ? "Camera alert"
+                  : feature.id === "seat" && seatAlert
+                    ? "Seat alert"
+                    : feature.id === "blacklist" && blacklistAlert
+                      ? "Blacklist alert"
+                      : feature.id === "intrusion" && intrusionAlert
+                        ? "Intrusion alert"
+                        : feature.id === "staff" && staffAlert
+                          ? "Staff missing alert"
+                          : null;
 
               return (
                 <button
@@ -218,10 +238,10 @@ export function AppSidebar({
                     }`}
                   />
                   <span className="min-w-0 flex-1">{feature.name}</span>
-                  {showHealthAlert || showSeatAlert ? (
+                  {alertLabel ? (
                     <span
-                      aria-label={showSeatAlert ? "Seat alert" : "Camera alert"}
-                      title={showSeatAlert ? "Seat alert" : "Camera alert"}
+                      aria-label={alertLabel}
+                      title={alertLabel}
                       className="h-2 w-2 shrink-0 rounded-full bg-[#E5484D]"
                     />
                   ) : active && loading ? (

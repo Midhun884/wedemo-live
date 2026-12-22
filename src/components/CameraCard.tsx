@@ -60,6 +60,21 @@ interface CameraCardProps {
   updateSeatDraft: (x: number, y: number) => void;
   endSeatDraft: () => void;
   cancelSeatDraft: () => void;
+  polygonDrawing: boolean;
+  polygonDraftCount: number;
+  polygonAreasCount: number;
+  blacklistAlert: {
+    name: string;
+    thumbnail: string;
+    accuracy: number;
+    count: number;
+  } | null;
+  polygonAlertText: string | null;
+  onAddPolygonPoint: (x: number, y: number) => void;
+  onUpdatePolygonCursor: (x: number, y: number) => void;
+  onFinishPolygon: () => void;
+  onUndoPolygonPoint: () => void;
+  onTogglePolygonDrawing: () => void;
   onSelectObjectMode: (mode: ObjectMode) => void;
   onSelectFaceMode: (mode: FaceMode) => void;
   onSelectRoiModel: (model: RoiModel) => void;
@@ -201,6 +216,16 @@ export function CameraCard({
   updateSeatDraft,
   endSeatDraft,
   cancelSeatDraft,
+  polygonDrawing,
+  polygonDraftCount,
+  polygonAreasCount,
+  blacklistAlert,
+  polygonAlertText,
+  onAddPolygonPoint,
+  onUpdatePolygonCursor,
+  onFinishPolygon,
+  onUndoPolygonPoint,
+  onTogglePolygonDrawing,
   onSelectObjectMode,
   onSelectFaceMode,
   onSelectRoiModel,
@@ -325,11 +350,32 @@ export function CameraCard({
   const showHeatHud =
     activeFeature === "heatmap" && isLive && !paused && overlay === null;
   const faceEnrollActive =
-    activeFeature === "face" &&
+    (activeFeature === "face" || activeFeature === "blacklist") &&
     faceEnrolling &&
     isLive &&
     !paused &&
     overlay === null;
+  const polygonFeature =
+    activeFeature === "intrusion" || activeFeature === "staff";
+  const polygonInteractive =
+    polygonFeature &&
+    polygonDrawing &&
+    isLive &&
+    !paused &&
+    overlay === null;
+  const showPolygonAlert =
+    polygonFeature &&
+    isLive &&
+    !paused &&
+    overlay === null &&
+    Boolean(polygonAlertText);
+  const showBlacklistAlert =
+    activeFeature === "blacklist" &&
+    isLive &&
+    !paused &&
+    overlay === null &&
+    blacklistAlert !== null &&
+    !faceEnrollActive;
   const seatInteractive =
     activeFeature === "seat" &&
     seatDrawing &&
@@ -353,6 +399,11 @@ export function CameraCard({
   };
 
   const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (polygonInteractive) {
+      const point = pointInViewport(event, event.currentTarget);
+      onUpdatePolygonCursor(point.x, point.y);
+      return;
+    }
     if (!roiInteractive && !seatInteractive) return;
     const point = pointInViewport(event, event.currentTarget);
     if (roiInteractive) updateRoiDraft(point.x, point.y);
@@ -378,13 +429,16 @@ export function CameraCard({
   };
 
   const handleStageClick = (event: ReactMouseEvent<HTMLDivElement>) => {
-    if (!faceEnrollActive) return;
+    if (!faceEnrollActive && !polygonInteractive) return;
     const rect = event.currentTarget.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
-    onCaptureFace(
-      (event.clientX - rect.left) / rect.width,
-      (event.clientY - rect.top) / rect.height,
-    );
+    const nx = (event.clientX - rect.left) / rect.width;
+    const ny = (event.clientY - rect.top) / rect.height;
+    if (polygonInteractive) {
+      onAddPolygonPoint(nx, ny);
+      return;
+    }
+    onCaptureFace(nx, ny);
   };
 
   const showRoiHint =
@@ -522,6 +576,52 @@ export function CameraCard({
         </div>
       ) : null}
 
+      {polygonFeature ? (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <span className="hidden text-[12.5px] leading-none text-[#6B726B] sm:inline">
+            {polygonDrawing
+              ? polygonDraftCount > 0
+                ? `${polygonDraftCount} ${polygonDraftCount === 1 ? "point" : "points"} placed · add more or finish the area`
+                : activeFeature === "intrusion"
+                  ? "Click the feed to add points around the area to watch"
+                  : "Click the feed to add points around the designated area"
+              : activeFeature === "intrusion"
+                ? "Area marked · choose Mark area to add another"
+                : "Designated area marked"}
+          </span>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onUndoPolygonPoint}
+              disabled={!polygonDrawing || polygonDraftCount === 0}
+              className="inline-flex h-9 items-center rounded-[8px] border border-[#DDE2DC] bg-white px-3 text-[12.5px] font-medium text-[#4A514A] transition-colors duration-150 hover:bg-[#F1F3EF] disabled:cursor-default disabled:opacity-45"
+            >
+              Undo point
+            </button>
+            <button
+              type="button"
+              onClick={onFinishPolygon}
+              disabled={!polygonDrawing || polygonDraftCount < 3}
+              className="inline-flex h-9 items-center gap-1.5 rounded-[8px] bg-[#1D201D] px-3 text-[12.5px] font-medium text-white transition-colors duration-150 hover:bg-[#2B2F2B] disabled:cursor-default disabled:bg-[#DDE1DC] disabled:text-[#8A918A]"
+            >
+              Finish area
+            </button>
+            <button
+              type="button"
+              aria-pressed={polygonDrawing}
+              onClick={onTogglePolygonDrawing}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-[8px] border px-3 text-[12.5px] font-medium transition-colors duration-150 ${
+                polygonDrawing
+                  ? "border-[#DDE2DC] bg-white text-[#4A514A] hover:bg-[#F1F3EF]"
+                  : "border-[#DDE2DC] bg-white text-[#2A2F2A] hover:bg-[#F1F3EF]"
+              }`}
+            >
+              {polygonDrawing ? "Cancel" : "Mark area"}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       <div className="flex flex-1 items-center">
         <div
           ref={stageRef}
@@ -538,7 +638,10 @@ export function CameraCard({
           className={`relative w-full overflow-hidden rounded-[10px] bg-[#E9ECE7] ${
             activeFeature === "object" ? "aspect-[4/3]" : "aspect-video"
           } ${
-            roiInteractive || seatInteractive || faceEnrollActive
+            roiInteractive ||
+            seatInteractive ||
+            faceEnrollActive ||
+            polygonInteractive
               ? "cursor-crosshair select-none"
               : ""
           }`}
@@ -580,7 +683,62 @@ export function CameraCard({
           {faceEnrollActive ? (
             <div className="pointer-events-none absolute left-3 top-3 z-20 inline-flex items-center gap-2 rounded-[8px] border border-[#F1E0BC] bg-[#FEF8EA]/97 px-3 py-2 text-[12.5px] font-medium leading-none text-[#8A5A12] shadow-[0_2px_6px_rgba(20,28,20,0.08)]">
               <ScanSmiley size={14} weight="bold" aria-hidden="true" />
-              Click a face in the feed to register
+              {activeFeature === "blacklist"
+                ? "Click a face in the feed to add to the blacklist"
+                : "Click a face in the feed to register"}
+            </div>
+          ) : null}
+
+          {polygonInteractive && polygonDraftCount === 0 && polygonAreasCount === 0 && !overlay ? (
+            <div className="pointer-events-none absolute left-3 top-3 z-20 inline-flex items-center gap-2 rounded-[8px] border border-[#F1E0BC] bg-[#FEF8EA]/97 px-3 py-2 text-[12.5px] font-medium leading-none text-[#8A5A12] shadow-[0_2px_6px_rgba(20,28,20,0.08)]">
+              <Selection size={14} weight="bold" aria-hidden="true" />
+              Click on the feed to place the first point
+            </div>
+          ) : null}
+
+          {showBlacklistAlert || showPolygonAlert ? (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-[15] bg-[#E5484D]/[0.08] shadow-[inset_0_0_0_2px_rgba(229,72,77,0.55)]"
+            />
+          ) : null}
+
+          {showBlacklistAlert && blacklistAlert ? (
+            <div
+              role="alert"
+              className="pointer-events-none absolute left-3 top-3 z-20 flex max-w-[calc(100%-24px)] items-center gap-3 rounded-[10px] border border-[#F1C7C2] bg-[#FDF1EF]/97 p-2 pr-3.5 shadow-[0_2px_10px_rgba(20,28,20,0.12)]"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={blacklistAlert.thumbnail}
+                alt={`Blacklist photo of ${blacklistAlert.name}`}
+                className="h-16 w-16 shrink-0 rounded-[8px] border border-[#E9B4AE] object-cover"
+              />
+              <div className="min-w-0">
+                <p className="flex items-center gap-1.5 text-[12.5px] font-semibold leading-none text-[#A1281D]">
+                  <WarningCircle size={15} weight="fill" aria-hidden="true" />
+                  Blacklisted person detected
+                </p>
+                <p className="mt-1.5 truncate text-[16px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+                  {blacklistAlert.name}
+                </p>
+                <p className="mt-1.5 text-[12px] leading-none text-[#8A3A32]">
+                  {blacklistAlert.accuracy}% accuracy
+                  {blacklistAlert.count > 1
+                    ? ` · +${blacklistAlert.count - 1} more`
+                    : ""}
+                </p>
+              </div>
+            </div>
+          ) : null}
+
+          {showPolygonAlert && polygonAlertText ? (
+            <div
+              role="alert"
+              className="pointer-events-none absolute left-3 top-3 z-20 inline-flex max-w-[calc(100%-24px)] items-center gap-2 rounded-[8px] border border-[#F1C7C2] bg-[#FDF1EF]/97 px-3 py-2 text-[13px] font-semibold leading-none text-[#A1281D] shadow-[0_2px_8px_rgba(20,28,20,0.10)]"
+            >
+              <WarningCircle size={16} weight="fill" aria-hidden="true" />
+              {polygonAlertText}
             </div>
           ) : null}
 
@@ -779,7 +937,29 @@ export function CameraCard({
                   ? resultsReady
                     ? "Head Count running"
                     : ""
-                  : liveReady
+                  : activeFeature === "blacklist"
+                    ? resultsReady
+                      ? blacklistAlert
+                        ? "Blacklisted person detected"
+                        : "Blacklist monitoring active"
+                      : ""
+                    : activeFeature === "deepsort"
+                      ? resultsReady
+                        ? "Face capture and tracking active"
+                        : ""
+                      : activeFeature === "intrusion"
+                        ? resultsReady
+                          ? polygonAlertText
+                            ? polygonAlertText
+                            : "Intrusion monitoring active"
+                          : ""
+                        : activeFeature === "staff"
+                          ? resultsReady
+                            ? polygonAlertText
+                              ? polygonAlertText
+                              : "Staff monitoring active"
+                            : ""
+                          : liveReady
                     ? "Live Feed running"
                     : resultsReady && activeKind
                       ? `${modeMetaFor(activeKind, activeMode).title} running`

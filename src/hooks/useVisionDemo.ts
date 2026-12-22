@@ -13,6 +13,9 @@ import {
   detectionRectInDisplay,
   drawScene,
   formatLabel,
+  type FaceTrackLabel,
+  type NormalizedPoint,
+  type PolygonOverlay,
   type RoiOverlay,
   type RoiRect,
   type SceneSnapshot,
@@ -20,22 +23,33 @@ import {
   type WaitOverlay,
 } from "@/lib/detection";
 import {
-  captureFaceSignature,
-  computeFaceDescriptor,
-  cosineSimilarity,
-} from "@/lib/faceSignature";
+  FACE_MATCH_DISTANCE,
+  FACE_MATCH_HITS_REQUIRED,
+  accuracyFromDistance,
+  boxIoU,
+  captureFaceThumbnail,
+  createFaceRecognitionSession,
+  euclideanDistance,
+  imageFromFile,
+  largestFace,
+  type DetectedFace,
+  type FaceRecognitionSession,
+} from "@/lib/faceRecognition";
 import {
   ALL_CLASS_LABELS,
   kindForFeature,
   modeEventText,
+  recognitionContextForFeature,
   type ActiveMode,
   type DetectionKind,
   type FaceMode,
   type FeatureId,
   type ModelId,
   type ObjectMode,
+  type RecognitionContext,
   type RoiModel,
 } from "@/lib/features";
+import { pointInPolygon } from "@/lib/polygon";
 import {
   HEALTH_HEIGHT,
   HEALTH_WIDTH,
@@ -85,10 +99,22 @@ const HEALTH_INTERVAL_MS = 250;
 const HEALTH_ALERT_SUSTAIN = 3;
 const HEALTH_RECOVER_SAMPLES = 2;
 
-const REGISTERED_PEOPLE_KEY = "jezt-registered-people-v1";
-const FACE_RECOGNITION_INTERVAL_MS = 160;
-const FACE_MATCH_HITS_REQUIRED = 3;
-const FACE_MATCH_THRESHOLD = 0.72;
+const REGISTERED_PEOPLE_KEY = "jezt-registered-people-v2";
+const BLACKLIST_KEY = "jezt-blacklist-v1";
+/** Gap between face-api.js recognition passes on the live video. */
+const FACE_API_INTERVAL_MS = 220;
+const MAX_PHOTO_BYTES = 12 * 1024 * 1024;
+/** DeepSORT capture gallery: one capture per track every few seconds. */
+const CAPTURE_INTERVAL_MS = 3000;
+const MAX_CAPTURES = 48;
+/** Face-api match accuracy is compared once a track is named. */
+const MIN_FACE_DESCRIPTOR_LENGTH = 128;
+
+const MAX_INTRUSION_AREAS = 4;
+const MAX_POLYGON_POINTS = 12;
+const INTRUSION_CLEAR_GRACE_SECONDS = 0.6;
+const MIN_STAFF_SECONDS = 1;
+const MAX_STAFF_SECONDS = 600;
 
 export type CameraMode = "requesting" | "live" | "error";
 export type ModelStatus = "loading" | "ready" | "error";
@@ -125,19 +151,120 @@ export interface RegisteredPerson {
   name: string;
   descriptor: number[];
   thumbnail: string;
+  source: "photo" | "feed";
 }
+
+export type FaceRecognitionStatus = "loading" | "ready" | "error";
 
 export interface PendingFaceRegistration {
   id: number;
   descriptor: number[];
   thumbnail: string;
+  source: "photo" | "feed";
+  target: "people" | "blacklist";
+  suggestedName?: string;
 }
 
-export interface LatestFace {
-  trackId: number;
-  detection: TrackedDetection;
-  rect: { x: number; y: number; w: number; h: number };
+export interface BlacklistPerson {
+  id: string;
+  name: string;
+  descriptor: number[];
+  thumbnail: string;
 }
+
+export interface PersonPresence {
+  personId: string;
+  accuracy: number;
+  trackId: number;
+}
+
+export interface BlacklistAlert {
+  personId: string;
+  name: string;
+  thumbnail: string;
+  accuracy: number;
+  trackId: number;
+}
+
+export interface CaptureRecord {
+  id: number;
+  trackId: number;
+  capturedAt: number;
+  timeLabel: string;
+  descriptor: number[];
+  thumbnail: string;
+}
+
+export interface CaptureMatch {
+  capture: CaptureRecord;
+  accuracy: number;
+}
+
+export interface CaptureSearchState {
+  status: "idle" | "processing" | "ready" | "error";
+  thumbnail: string | null;
+  error: string | null;
+  matches: CaptureMatch[];
+}
+
+export interface RoiPolygon {
+  id: number;
+  /** Normalized to the displayed camera viewport (0..1). */
+  points: NormalizedPoint[];
+}
+
+export interface IntrusionAreaAlert {
+  areaId: number;
+  trackIds: number[];
+}
+
+export interface StaffLastSeen {
+  trackId: number;
+  thumbnail: string | null;
+  timeLabel: string;
+}
+
+export interface StaffStatus {
+  hasArea: boolean;
+  present: boolean;
+  presentCount: number;
+  missingSeconds: number;
+  threshold: number;
+  alert: boolean;
+  lastSeen: StaffLastSeen | null;
+  secondsSinceLastSeen: number | null;
+}
+
+interface IntrusionAreaRuntime {
+  trackIds: number[];
+  missingSeconds: number;
+  announced: boolean;
+}
+
+interface StaffRuntime {
+  presentTrackIds: number[];
+  missingSeconds: number;
+  alert: boolean;
+  lastSeen: (StaffLastSeen & { seenAtMs: number }) | null;
+}
+
+const EMPTY_STAFF_STATUS: StaffStatus = {
+  hasArea: false,
+  present: false,
+  presentCount: 0,
+  missingSeconds: 0,
+  threshold: 10,
+  alert: false,
+  lastSeen: null,
+  secondsSinceLastSeen: null,
+};
+
+const EMPTY_CAPTURE_SEARCH: CaptureSearchState = {
+  status: "idle",
+  thumbnail: null,
+  error: null,
+  matches: [],
+};
 
 export interface SeatStatus {
   id: number;
@@ -342,6 +469,23 @@ export interface VisionDemoController {
   cancelPendingRegistration: () => void;
   removeRegisteredPerson: (id: string) => void;
 
+  faceApiStatus: FaceRecognitionStatus;
+  photoProcessing: boolean;
+  photoError: string | null;
+  handleFacePhoto: (file: File, target: "people" | "blacklist") => void;
+  clearPhotoError: () => void;
+  activeRecognitions: PersonPresence[];
+
+  blacklistPeople: BlacklistPerson[];
+  blacklistAlerts: BlacklistAlert[];
+  removeBlacklistPerson: (id: string) => void;
+
+  captures: CaptureRecord[];
+  captureSearch: CaptureSearchState;
+  clearCaptures: () => void;
+  searchCapturedFaces: (file: File) => void;
+  clearCaptureSearch: () => void;
+
   seatMode: SeatRuleMode;
   setSeatMode: (mode: SeatRuleMode) => void;
   seatSeconds: number;
@@ -358,6 +502,23 @@ export interface VisionDemoController {
   cancelSeatDraft: () => void;
 
   waiters: WaiterInfo[];
+
+  intrusionAreas: RoiPolygon[];
+  removeIntrusionArea: (id: number) => void;
+  intrusionAlerts: IntrusionAreaAlert[];
+  staffArea: RoiPolygon | null;
+  staffStatus: StaffStatus;
+  staffSeconds: number;
+  setStaffSeconds: (seconds: number) => void;
+
+  polygonDrawing: boolean;
+  polygonDraftCount: number;
+  togglePolygonDrawing: () => void;
+  addPolygonPoint: (x: number, y: number) => void;
+  updatePolygonCursor: (x: number, y: number) => void;
+  finishPolygon: () => void;
+  undoPolygonPoint: () => void;
+  clearPolygons: () => void;
 
   stageRef: React.RefObject<HTMLDivElement | null>;
   videoRef: React.RefObject<HTMLVideoElement | null>;
@@ -397,6 +558,33 @@ export function useVisionDemo(): VisionDemoController {
   const [faceEnrolling, setFaceEnrollingState] = useState(false);
   const [pendingRegistration, setPendingRegistration] =
     useState<PendingFaceRegistration | null>(null);
+
+  const [faceApiStatus, setFaceApiStatus] =
+    useState<FaceRecognitionStatus>("loading");
+  const [photoProcessing, setPhotoProcessing] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const [activeRecognitions, setActiveRecognitions] = useState<
+    PersonPresence[]
+  >([]);
+  const [blacklistPeople, setBlacklistPeople] = useState<BlacklistPerson[]>(
+    [],
+  );
+  const [blacklistAlerts, setBlacklistAlerts] = useState<BlacklistAlert[]>([]);
+  const [captures, setCaptures] = useState<CaptureRecord[]>([]);
+  const [captureSearch, setCaptureSearch] =
+    useState<CaptureSearchState>(EMPTY_CAPTURE_SEARCH);
+
+  const [intrusionAreas, setIntrusionAreas] = useState<RoiPolygon[]>([]);
+  const [intrusionAlerts, setIntrusionAlerts] = useState<
+    IntrusionAreaAlert[]
+  >([]);
+  const [staffArea, setStaffArea] = useState<RoiPolygon | null>(null);
+  const [staffStatus, setStaffStatus] =
+    useState<StaffStatus>(EMPTY_STAFF_STATUS);
+  const [staffSeconds, setStaffSecondsState] = useState(10);
+
+  const [polygonDrawing, setPolygonDrawingState] = useState(true);
+  const [polygonDraftCount, setPolygonDraftCount] = useState(0);
 
   const [seatMode, setSeatModeState] = useState<SeatRuleMode>("empty");
   const [seatSeconds, setSeatSecondsState] = useState(10);
@@ -457,10 +645,45 @@ export function useVisionDemo(): VisionDemoController {
   const faceEnrollingRef = useRef(false);
   const pendingRegIdRef = useRef(0);
   const personIdRef = useRef(0);
-  const faceIdentityRef = useRef<Map<number, string>>(new Map());
+  const faceApiRef = useRef<FaceRecognitionSession | null>(null);
+  const faceApiResultRef = useRef<{
+    seq: number;
+    context: RecognitionContext;
+    faces: DetectedFace[];
+    latency: number;
+  } | null>(null);
+  const faceApiSeqRef = useRef(0);
+  const faceApiEpochRef = useRef(0);
+  const faceBindingsRef = useRef<
+    Map<number, { personId: string; accuracy: number }>
+  >(new Map());
   const faceMatchHitsRef = useRef<Map<string, number>>(new Map());
-  const lastFaceEvalRef = useRef<Map<number, number>>(new Map());
-  const latestFacesRef = useRef<LatestFace[]>([]);
+  const blacklistRef = useRef<BlacklistPerson[]>([]);
+  const photoBusyRef = useRef(false);
+  const capturesRef = useRef<CaptureRecord[]>([]);
+  const captureSearchDescriptorRef = useRef<number[] | null>(null);
+  const captureIdRef = useRef(0);
+  const lastCaptureAtRef = useRef<Map<number, number>>(new Map());
+
+  const intrusionAreasRef = useRef<RoiPolygon[]>([]);
+  const intrusionRuntimeRef = useRef<Map<number, IntrusionAreaRuntime>>(
+    new Map(),
+  );
+  const intrusionTickRef = useRef(0);
+  const staffAreaRef = useRef<RoiPolygon | null>(null);
+  const staffRuntimeRef = useRef<StaffRuntime>({
+    presentTrackIds: [],
+    missingSeconds: 0,
+    alert: false,
+    lastSeen: null,
+  });
+  const staffSecondsRef = useRef(10);
+  const staffTickRef = useRef(0);
+  const polygonDraftRef = useRef<NormalizedPoint[]>([]);
+  const polygonCursorRef = useRef<NormalizedPoint | null>(null);
+  const polygonDrawingRef = useRef(true);
+  const nextPolygonIdRef = useRef(1);
+
   const heatGridRef = useRef<Float32Array>(createHeatGrid());
   const heatTimeRef = useRef(0);
 
@@ -518,10 +741,9 @@ export function useVisionDemo(): VisionDemoController {
 
   const clearFaceTracking = useCallback(() => {
     faceTrackerRef.current?.reset();
-    faceIdentityRef.current.clear();
+    faceBindingsRef.current.clear();
     faceMatchHitsRef.current.clear();
-    lastFaceEvalRef.current.clear();
-    latestFacesRef.current = [];
+    lastCaptureAtRef.current.clear();
   }, []);
 
   const publishSeatStatuses = useCallback(() => {
@@ -570,6 +792,57 @@ export function useVisionDemo(): VisionDemoController {
     setWaiters([]);
   }, []);
 
+  const publishStaffStatus = useCallback(() => {
+    const area = staffAreaRef.current;
+    const runtime = staffRuntimeRef.current;
+    const last = runtime.lastSeen;
+    setStaffStatus({
+      hasArea: area !== null,
+      present: area !== null && runtime.presentTrackIds.length > 0,
+      presentCount: runtime.presentTrackIds.length,
+      missingSeconds: runtime.missingSeconds,
+      threshold: staffSecondsRef.current,
+      alert: area !== null && runtime.alert,
+      lastSeen: last
+        ? {
+            trackId: last.trackId,
+            thumbnail: last.thumbnail,
+            timeLabel: last.timeLabel,
+          }
+        : null,
+      secondsSinceLastSeen: last
+        ? Math.max(0, (Date.now() - last.seenAtMs) / 1000)
+        : null,
+    });
+  }, []);
+
+  const publishIntrusionAlerts = useCallback(() => {
+    setIntrusionAlerts(
+      [...intrusionRuntimeRef.current.entries()]
+        .filter(([, runtime]) => runtime.trackIds.length > 0)
+        .map(([areaId, runtime]) => ({
+          areaId,
+          trackIds: [...runtime.trackIds],
+        })),
+    );
+  }, []);
+
+  const resetStaffTimer = useCallback(() => {
+    const runtime = staffRuntimeRef.current;
+    runtime.presentTrackIds = [];
+    runtime.missingSeconds = 0;
+    runtime.alert = false;
+    staffTickRef.current = 0;
+  }, []);
+
+  const resetPolygonDraft = useCallback(() => {
+    polygonDraftRef.current = [];
+    polygonCursorRef.current = null;
+    polygonDrawingRef.current = true;
+    setPolygonDrawingState(true);
+    setPolygonDraftCount(0);
+  }, []);
+
   const resetVisualState = useCallback(() => {
     eventCooldownRef.current.clear();
     statsFeatureRef.current = null;
@@ -577,15 +850,32 @@ export function useVisionDemo(): VisionDemoController {
     fpsResetRef.current = true;
     objectTrackerRef.current?.reset();
     clearFaceTracking();
+    faceApiResultRef.current = null;
+    faceApiEpochRef.current += 1;
     heatGridRef.current.fill(0);
     heatTimeRef.current = 0;
     resetSeatRuntime();
     resetWaiting();
     headResultRef.current = null;
     headEpochRef.current += 1;
+    intrusionRuntimeRef.current.clear();
+    intrusionTickRef.current = 0;
+    setIntrusionAlerts([]);
+    resetStaffTimer();
+    resetPolygonDraft();
+    setActiveRecognitions([]);
+    setBlacklistAlerts([]);
+    publishStaffStatus();
     paintRef.current();
     setStats(EMPTY_STATS);
-  }, [clearFaceTracking, resetSeatRuntime, resetWaiting]);
+  }, [
+    clearFaceTracking,
+    publishStaffStatus,
+    resetPolygonDraft,
+    resetSeatRuntime,
+    resetStaffTimer,
+    resetWaiting,
+  ]);
 
   const stopStream = useCallback(() => {
     const stream = streamRef.current;
@@ -612,15 +902,32 @@ export function useVisionDemo(): VisionDemoController {
     statsFeatureRef.current = null;
     objectTrackerRef.current?.reset();
     clearFaceTracking();
+    faceApiResultRef.current = null;
+    faceApiEpochRef.current += 1;
     heatGridRef.current.fill(0);
     heatTimeRef.current = 0;
     resetSeatRuntime();
     resetWaiting();
     headResultRef.current = null;
     headEpochRef.current += 1;
+    intrusionRuntimeRef.current.clear();
+    intrusionTickRef.current = 0;
+    setIntrusionAlerts([]);
+    resetStaffTimer();
+    resetPolygonDraft();
+    setActiveRecognitions([]);
+    setBlacklistAlerts([]);
+    publishStaffStatus();
     paintRef.current();
     setStats(EMPTY_STATS);
-  }, [clearFaceTracking, resetSeatRuntime, resetWaiting]);
+  }, [
+    clearFaceTracking,
+    publishStaffStatus,
+    resetPolygonDraft,
+    resetSeatRuntime,
+    resetStaffTimer,
+    resetWaiting,
+  ]);
 
   const enableCamera = useCallback(() => {
     const attempt = ++cameraAttemptRef.current;
@@ -736,8 +1043,15 @@ export function useVisionDemo(): VisionDemoController {
         fpsResetRef.current = true;
         objectTrackerRef.current?.reset();
         clearFaceTracking();
+        faceApiResultRef.current = null;
+        faceApiEpochRef.current += 1;
         resetSeatRuntime();
         resetWaiting();
+        intrusionRuntimeRef.current.clear();
+        intrusionTickRef.current = 0;
+        setIntrusionAlerts([]);
+        resetStaffTimer();
+        publishStaffStatus();
         void video.play().catch(() => undefined);
       }
     }
@@ -745,7 +1059,14 @@ export function useVisionDemo(): VisionDemoController {
     pushEvents([
       { tone: next ? "amber" : "green", text: next ? "Feed paused" : "Feed resumed" },
     ]);
-  }, [clearFaceTracking, pushEvents, resetSeatRuntime, resetWaiting]);
+  }, [
+    clearFaceTracking,
+    publishStaffStatus,
+    pushEvents,
+    resetSeatRuntime,
+    resetStaffTimer,
+    resetWaiting,
+  ]);
 
   const setMirrorCamera = useCallback((value: boolean) => {
     mirrorCameraRef.current = value;
@@ -780,11 +1101,10 @@ export function useVisionDemo(): VisionDemoController {
         seatDraftStartRef.current = null;
       }
 
-      if (feature !== "face") {
-        faceEnrollingRef.current = false;
-        setFaceEnrollingState(false);
-        setPendingRegistration(null);
-      }
+      faceEnrollingRef.current = false;
+      setFaceEnrollingState(false);
+      setPendingRegistration(null);
+      setPhotoError(null);
 
       if (feature === "health") {
         healthPendingBaselineRef.current = true;
@@ -808,9 +1128,17 @@ export function useVisionDemo(): VisionDemoController {
                     ? "Person Waiting enabled"
                     : feature === "headcount"
                       ? "Head Count enabled"
-                      : feature === "face"
-                      ? "Face Detection enabled"
-                      : "Object Detection enabled";
+                      : feature === "deepsort"
+                        ? "DeepSORT Tracking enabled"
+                        : feature === "blacklist"
+                          ? "Blacklist enabled"
+                          : feature === "intrusion"
+                            ? "Intrusion enabled"
+                            : feature === "staff"
+                              ? "Staff Missing enabled"
+                              : feature === "face"
+                                ? "Face Detection enabled"
+                                : "Object Detection enabled";
       pushEvents([{ tone: "amber", text }]);
     },
     [pushEvents, resetVisualState],
@@ -1136,43 +1464,86 @@ export function useVisionDemo(): VisionDemoController {
     }
   }, []);
 
-  // Load people registered in this browser, deferred so hydration stays clean.
+  const persistBlacklist = useCallback((people: BlacklistPerson[]) => {
+    try {
+      window.localStorage.setItem(BLACKLIST_KEY, JSON.stringify(people));
+    } catch {
+      // Ignore unavailable storage; the blacklist still works for this session.
+    }
+  }, []);
+
+  // Load people and blacklisted faces saved in this browser, deferred so
+  // hydration stays clean.
   useEffect(() => {
     const timer = window.setTimeout(() => {
       try {
         const raw = window.localStorage.getItem(REGISTERED_PEOPLE_KEY);
-        if (!raw) return;
-        const parsed: unknown = JSON.parse(raw);
-        if (!Array.isArray(parsed)) return;
-        const loaded: RegisteredPerson[] = [];
-        for (const item of parsed) {
-          if (!item || typeof item !== "object") continue;
-          const record = item as Partial<RegisteredPerson>;
-          if (
-            typeof record.id !== "string" ||
-            typeof record.name !== "string" ||
-            typeof record.thumbnail !== "string" ||
-            !Array.isArray(record.descriptor)
-          ) {
-            continue;
+        if (raw) {
+          const parsed: unknown = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            const loaded: RegisteredPerson[] = [];
+            for (const item of parsed) {
+              if (!item || typeof item !== "object") continue;
+              const record = item as Partial<RegisteredPerson>;
+              if (
+                typeof record.id !== "string" ||
+                typeof record.name !== "string" ||
+                typeof record.thumbnail !== "string" ||
+                !Array.isArray(record.descriptor) ||
+                record.descriptor.length < MIN_FACE_DESCRIPTOR_LENGTH ||
+                !record.descriptor.every(
+                  (value) => typeof value === "number" && Number.isFinite(value),
+                )
+              ) {
+                continue;
+              }
+              loaded.push({
+                id: record.id,
+                name: record.name,
+                descriptor: record.descriptor,
+                thumbnail: record.thumbnail,
+                source: record.source === "feed" ? "feed" : "photo",
+              });
+            }
+            if (loaded.length > 0) {
+              registeredPeopleRef.current = loaded;
+              setRegisteredPeople(loaded);
+            }
           }
-          if (
-            !record.descriptor.every(
-              (value) => typeof value === "number" && Number.isFinite(value),
-            )
-          ) {
-            continue;
-          }
-          loaded.push({
-            id: record.id,
-            name: record.name,
-            descriptor: record.descriptor,
-            thumbnail: record.thumbnail,
-          });
         }
-        if (loaded.length > 0) {
-          registeredPeopleRef.current = loaded;
-          setRegisteredPeople(loaded);
+
+        const rawBlacklist = window.localStorage.getItem(BLACKLIST_KEY);
+        if (rawBlacklist) {
+          const parsed: unknown = JSON.parse(rawBlacklist);
+          if (Array.isArray(parsed)) {
+            const loaded: BlacklistPerson[] = [];
+            for (const item of parsed) {
+              if (!item || typeof item !== "object") continue;
+              const record = item as Partial<BlacklistPerson>;
+              if (
+                typeof record.id !== "string" ||
+                typeof record.name !== "string" ||
+                typeof record.thumbnail !== "string" ||
+                !Array.isArray(record.descriptor) ||
+                record.descriptor.length < MIN_FACE_DESCRIPTOR_LENGTH ||
+                !record.descriptor.every(
+                  (value) => typeof value === "number" && Number.isFinite(value),
+                )
+              ) {
+                continue;
+              }
+              loaded.push({
+                id: record.id,
+                name: record.name,
+                descriptor: record.descriptor,
+                thumbnail: record.thumbnail,
+              });
+            }
+            if (loaded.length > 0) {
+              blacklistRef.current = loaded;
+              setBlacklistPeople(loaded);
+            }
+          }
         }
       } catch {
         // Ignore malformed or unavailable storage; the demo still works.
@@ -1181,11 +1552,101 @@ export function useVisionDemo(): VisionDemoController {
     return () => window.clearTimeout(timer);
   }, []);
 
+  const clearPhotoError = useCallback(() => {
+    setPhotoError(null);
+  }, []);
+
+  const handleFacePhoto = useCallback(
+    (file: File, target: "people" | "blacklist") => {
+      if (photoBusyRef.current) return;
+      const session = faceApiRef.current;
+      if (!session) {
+        setPhotoError("Face recognition isn't ready yet. Wait a moment and try again.");
+        pushEvents([{ tone: "amber", text: "Face recognition is still loading" }]);
+        return;
+      }
+      if (!file.type.startsWith("image/")) {
+        setPhotoError("Choose an image file (JPG, PNG or WebP).");
+        return;
+      }
+      if (file.size > MAX_PHOTO_BYTES) {
+        setPhotoError("That image is too large. Choose a photo under 12 MB.");
+        return;
+      }
+
+      photoBusyRef.current = true;
+      setPhotoProcessing(true);
+      setPhotoError(null);
+      setPendingRegistration(null);
+
+      void (async () => {
+        try {
+          const image = await imageFromFile(file);
+          try {
+            const faces = await session.detectPhoto(image);
+            const face = largestFace(faces);
+            if (!face) {
+              setPhotoError(
+                "No face found in that photo. Try a clear, front-facing photo.",
+              );
+              pushEvents([
+                { tone: "amber", text: `No face found in ${file.name}` },
+              ]);
+              return;
+            }
+            const thumbnail = captureFaceThumbnail(
+              image,
+              image.naturalWidth,
+              image.naturalHeight,
+              face.box,
+              false,
+            );
+            if (!thumbnail) {
+              setPhotoError("Couldn't read that photo. Try another image.");
+              return;
+            }
+            pendingRegIdRef.current += 1;
+            const suggested = file.name
+              .replace(/\.[^.]+$/, "")
+              .replace(/[_-]+/g, " ")
+              .replace(/\s+/g, " ")
+              .trim()
+              .slice(0, 24);
+            setPendingRegistration({
+              id: pendingRegIdRef.current,
+              descriptor: face.descriptor,
+              thumbnail,
+              source: "photo",
+              target,
+              suggestedName: suggested || undefined,
+            });
+            faceEnrollingRef.current = false;
+            setFaceEnrollingState(false);
+            pushEvents([
+              { tone: "amber", text: `Face found in ${file.name} — enter a name` },
+            ]);
+          } finally {
+            URL.revokeObjectURL(image.src);
+          }
+        } catch (error) {
+          console.error("Reading the uploaded photo failed.", error);
+          setPhotoError("Couldn't process that photo. Try another image.");
+        } finally {
+          photoBusyRef.current = false;
+          setPhotoProcessing(false);
+        }
+      })();
+    },
+    [pushEvents],
+  );
+
   const startFaceEnrollment = useCallback(() => {
-    if (activeFeatureRef.current !== "face") return;
+    const feature = activeFeatureRef.current;
+    if (feature !== "face" && feature !== "blacklist") return;
 
     setPendingRegistration(null);
-    if (faceModeRef.current !== "detect") {
+    setPhotoError(null);
+    if (feature === "face" && faceModeRef.current !== "detect") {
       faceModeRef.current = "detect";
       setFaceModeState("detect");
       resetVisualState();
@@ -1203,78 +1664,109 @@ export function useVisionDemo(): VisionDemoController {
 
   const captureFaceAt = useCallback(
     (nx: number, ny: number) => {
-      if (!faceEnrollingRef.current || activeFeatureRef.current !== "face") {
-        return;
-      }
-
-      const faces = latestFacesRef.current;
-      if (faces.length === 0) {
-        pushEvents([{ tone: "amber", text: "No face in frame — try again" }]);
-        return;
-      }
-
-      let chosen = faces.find(
-        (face) =>
-          nx >= face.rect.x &&
-          nx <= face.rect.x + face.rect.w &&
-          ny >= face.rect.y &&
-          ny <= face.rect.y + face.rect.h,
-      );
-
-      if (!chosen) {
-        let bestDistance = Number.POSITIVE_INFINITY;
-        for (const face of faces) {
-          const dx = Math.max(
-            face.rect.x - nx,
-            0,
-            nx - (face.rect.x + face.rect.w),
-          );
-          const dy = Math.max(
-            face.rect.y - ny,
-            0,
-            ny - (face.rect.y + face.rect.h),
-          );
-          const distance = Math.hypot(dx, dy);
-          if (distance < bestDistance) {
-            bestDistance = distance;
-            chosen = face;
-          }
-        }
-        if (bestDistance > 0.08) chosen = undefined;
-      }
-
-      if (!chosen) {
-        pushEvents([
-          { tone: "amber", text: "Click directly on a face to register" },
-        ]);
+      const feature = activeFeatureRef.current;
+      if (
+        !faceEnrollingRef.current ||
+        (feature !== "face" && feature !== "blacklist")
+      ) {
         return;
       }
 
       const video = videoRef.current;
-      const bbox = chosen.detection.boundingBox;
-      if (!video || !bbox) return;
-
-      const signature = captureFaceSignature(
-        video,
-        bbox,
-        chosen.detection.keypoints,
-      );
-      if (!signature) {
+      const session = faceApiRef.current;
+      const size = canvasSizeRef.current;
+      if (!video || !session || size.width <= 0 || size.height <= 0) {
         pushEvents([
-          { tone: "amber", text: "Could not capture that face — try again" },
+          { tone: "amber", text: "Face recognition is still loading — try again" },
         ]);
         return;
       }
+      const target: "people" | "blacklist" =
+        feature === "blacklist" ? "blacklist" : "people";
 
-      pendingRegIdRef.current += 1;
-      setPendingRegistration({
-        id: pendingRegIdRef.current,
-        descriptor: signature.descriptor,
-        thumbnail: signature.thumbnail,
-      });
-      faceEnrollingRef.current = false;
-      setFaceEnrollingState(false);
-      pushEvents([{ tone: "amber", text: "Face captured — enter a name" }]);
+      void (async () => {
+        try {
+          const faces = await session.detect(video);
+          if (faces.length === 0) {
+            pushEvents([{ tone: "amber", text: "No face in frame — try again" }]);
+            return;
+          }
+
+          let chosen: DetectedFace | null = null;
+          let chosenInside = false;
+          let chosenDistance = Number.POSITIVE_INFINITY;
+          let bestRank = Number.POSITIVE_INFINITY;
+          for (const face of faces) {
+            const rect = detectionRectInDisplay(
+              {
+                originX: face.box.x,
+                originY: face.box.y,
+                width: face.box.width,
+                height: face.box.height,
+                angle: 0,
+              },
+              size.width,
+              size.height,
+              video.videoWidth,
+              video.videoHeight,
+              mirrorCameraRef.current,
+            );
+            const cx = rect.x + rect.w / 2;
+            const cy = rect.y + rect.h / 2;
+            const inside =
+              nx >= rect.x &&
+              nx <= rect.x + rect.w &&
+              ny >= rect.y &&
+              ny <= rect.y + rect.h;
+            const distance = Math.hypot(nx - cx, ny - cy);
+            const rank = inside ? distance : 1 + distance;
+            if (rank < bestRank) {
+              bestRank = rank;
+              chosen = face;
+              chosenInside = inside;
+              chosenDistance = distance;
+            }
+          }
+
+          if (!chosen || (!chosenInside && chosenDistance > 0.18)) {
+            pushEvents([
+              { tone: "amber", text: "Click directly on a face to capture it" },
+            ]);
+            return;
+          }
+
+          const thumbnail = captureFaceThumbnail(
+            video,
+            video.videoWidth,
+            video.videoHeight,
+            chosen.box,
+            mirrorCameraRef.current,
+          );
+          if (!thumbnail) {
+            pushEvents([
+              { tone: "amber", text: "Could not capture that face — try again" },
+            ]);
+            return;
+          }
+
+          pendingRegIdRef.current += 1;
+          setPendingRegistration({
+            id: pendingRegIdRef.current,
+            descriptor: chosen.descriptor,
+            thumbnail,
+            source: "feed",
+            target,
+          });
+          faceEnrollingRef.current = false;
+          setFaceEnrollingState(false);
+          pushEvents([{ tone: "amber", text: "Face captured — enter a name" }]);
+        } catch (error) {
+          console.error("Capturing a face from the feed failed.", error);
+          pushEvents([
+            { tone: "amber", text: "Could not capture that face — try again" },
+          ]);
+        }
+      })();
     },
     [pushEvents],
   );
@@ -1289,34 +1781,85 @@ export function useVisionDemo(): VisionDemoController {
       const name = rawName.trim().replace(/\s+/g, " ").slice(0, 24);
       if (!name) return;
 
+      setPendingRegistration(null);
+      setFaceEnrollingState(false);
+      faceEnrollingRef.current = false;
+      faceMatchHitsRef.current.clear();
+
+      if (pendingRegistration.target === "blacklist") {
+        const list = [...blacklistRef.current];
+        const existingIndex = list.findIndex(
+          (person) => person.name.toLowerCase() === name.toLowerCase(),
+        );
+        let targetId: string;
+        if (existingIndex >= 0) {
+          list[existingIndex] = {
+            ...list[existingIndex],
+            name,
+            descriptor: pendingRegistration.descriptor,
+            thumbnail: pendingRegistration.thumbnail,
+          };
+          targetId = list[existingIndex].id;
+        } else {
+          personIdRef.current += 1;
+          targetId = `blacklist-${Date.now().toString(36)}-${personIdRef.current}`;
+          list.push({
+            id: targetId,
+            name,
+            descriptor: pendingRegistration.descriptor,
+            thumbnail: pendingRegistration.thumbnail,
+          });
+        }
+        blacklistRef.current = list;
+        setBlacklistPeople(list);
+        persistBlacklist(list);
+        for (const [trackId, binding] of [...faceBindingsRef.current.entries()]) {
+          if (binding.personId === targetId) faceBindingsRef.current.delete(trackId);
+        }
+        pushEvents([
+          {
+            tone: "red",
+            text:
+              existingIndex >= 0
+                ? `Blacklist updated: ${name}`
+                : `Added to blacklist: ${name}`,
+          },
+        ]);
+        return;
+      }
+
       const list = [...registeredPeopleRef.current];
       const existingIndex = list.findIndex(
         (person) => person.name.toLowerCase() === name.toLowerCase(),
       );
+      let targetId: string;
       if (existingIndex >= 0) {
         list[existingIndex] = {
           ...list[existingIndex],
           name,
           descriptor: pendingRegistration.descriptor,
           thumbnail: pendingRegistration.thumbnail,
+          source: pendingRegistration.source,
         };
+        targetId = list[existingIndex].id;
       } else {
         personIdRef.current += 1;
+        targetId = `person-${Date.now().toString(36)}-${personIdRef.current}`;
         list.push({
-          id: `person-${Date.now().toString(36)}-${personIdRef.current}`,
+          id: targetId,
           name,
           descriptor: pendingRegistration.descriptor,
           thumbnail: pendingRegistration.thumbnail,
+          source: pendingRegistration.source,
         });
       }
 
       registeredPeopleRef.current = list;
       setRegisteredPeople(list);
       persistPeople(list);
-      faceMatchHitsRef.current.clear();
-      setPendingRegistration(null);
-      setFaceEnrollingState(false);
-      faceEnrollingRef.current = false;
+      for (const [trackId, binding] of [...faceBindingsRef.current.entries()]) {
+        if (binding.personId === targetId) faceBindingsRef.current.delete(trackId);
+      }
 
       pushEvents([
         {
@@ -1328,7 +1871,7 @@ export function useVisionDemo(): VisionDemoController {
         },
       ]);
     },
-    [pendingRegistration, persistPeople, pushEvents],
+    [pendingRegistration, persistBlacklist, persistPeople, pushEvents],
   );
 
   const removeRegisteredPerson = useCallback(
@@ -1341,13 +1884,361 @@ export function useVisionDemo(): VisionDemoController {
       setRegisteredPeople(list);
       persistPeople(list);
 
-      for (const [trackId, personId] of [...faceIdentityRef.current.entries()]) {
-        if (personId === id) faceIdentityRef.current.delete(trackId);
+      for (const [trackId, binding] of [...faceBindingsRef.current.entries()]) {
+        if (binding.personId === id) faceBindingsRef.current.delete(trackId);
       }
       faceMatchHitsRef.current.clear();
       pushEvents([{ tone: "amber", text: `Person removed: ${person.name}` }]);
     },
     [persistPeople, pushEvents],
+  );
+
+  const removeBlacklistPerson = useCallback(
+    (id: string) => {
+      const person = blacklistRef.current.find((item) => item.id === id);
+      if (!person) return;
+      const list = blacklistRef.current.filter((item) => item.id !== id);
+      blacklistRef.current = list;
+      setBlacklistPeople(list);
+      persistBlacklist(list);
+
+      for (const [trackId, binding] of [...faceBindingsRef.current.entries()]) {
+        if (binding.personId === id) faceBindingsRef.current.delete(trackId);
+      }
+      faceMatchHitsRef.current.clear();
+      setBlacklistAlerts((current) =>
+        current.filter((item) => item.personId !== id),
+      );
+      pushEvents([{ tone: "amber", text: `Removed from blacklist: ${person.name}` }]);
+    },
+    [persistBlacklist, pushEvents],
+  );
+
+  // ----- DeepSORT capture search and polygon areas -----
+
+  const applyCaptureSearch = useCallback((descriptor?: number[] | null) => {
+    const active =
+      descriptor === undefined ? captureSearchDescriptorRef.current : descriptor;
+    if (!active) {
+      setCaptureSearch((current) => ({ ...current, matches: [] }));
+      return;
+    }
+    const matches: CaptureMatch[] = [];
+    for (const capture of capturesRef.current) {
+      const distance = euclideanDistance(active, capture.descriptor);
+      if (distance <= FACE_MATCH_DISTANCE) {
+        matches.push({ capture, accuracy: accuracyFromDistance(distance) });
+      }
+    }
+    matches.sort((a, b) => b.capture.capturedAt - a.capture.capturedAt);
+    setCaptureSearch((current) => ({ ...current, matches }));
+  }, []);
+
+  const clearCaptureSearch = useCallback(() => {
+    captureSearchDescriptorRef.current = null;
+    setCaptureSearch(EMPTY_CAPTURE_SEARCH);
+  }, []);
+
+  const clearCaptures = useCallback(() => {
+    if (capturesRef.current.length === 0) return;
+    capturesRef.current = [];
+    setCaptures([]);
+    setCaptureSearch((current) => ({ ...current, matches: [] }));
+    pushEvents([{ tone: "amber", text: "Captured faces cleared" }]);
+  }, [pushEvents]);
+
+  const searchCapturedFaces = useCallback(
+    (file: File) => {
+      const session = faceApiRef.current;
+      if (!session) {
+        setCaptureSearch({
+          status: "error",
+          thumbnail: null,
+          error: "Face recognition isn't ready yet. Try again in a moment.",
+          matches: [],
+        });
+        return;
+      }
+      if (!file.type.startsWith("image/")) {
+        setCaptureSearch({
+          status: "error",
+          thumbnail: null,
+          error: "Choose an image file (JPG, PNG or WebP).",
+          matches: [],
+        });
+        return;
+      }
+      if (file.size > MAX_PHOTO_BYTES) {
+        setCaptureSearch({
+          status: "error",
+          thumbnail: null,
+          error: "That image is too large. Choose a photo under 12 MB.",
+          matches: [],
+        });
+        return;
+      }
+
+      setCaptureSearch({
+        status: "processing",
+        thumbnail: null,
+        error: null,
+        matches: [],
+      });
+
+      void (async () => {
+        try {
+          const image = await imageFromFile(file);
+          try {
+            const faces = await session.detectPhoto(image);
+            const face = largestFace(faces);
+            if (!face) {
+              captureSearchDescriptorRef.current = null;
+              setCaptureSearch({
+                status: "error",
+                thumbnail: null,
+                error:
+                  "No face found in that photo. Try a clear, front-facing photo.",
+                matches: [],
+              });
+              return;
+            }
+            const thumbnail = captureFaceThumbnail(
+              image,
+              image.naturalWidth,
+              image.naturalHeight,
+              face.box,
+              false,
+            );
+            captureSearchDescriptorRef.current = face.descriptor;
+            const matches: CaptureMatch[] = [];
+            for (const capture of capturesRef.current) {
+              const distance = euclideanDistance(face.descriptor, capture.descriptor);
+              if (distance <= FACE_MATCH_DISTANCE) {
+                matches.push({ capture, accuracy: accuracyFromDistance(distance) });
+              }
+            }
+            matches.sort((a, b) => b.capture.capturedAt - a.capture.capturedAt);
+            setCaptureSearch({
+              status: "ready",
+              thumbnail,
+              error: null,
+              matches,
+            });
+            pushEvents([
+              {
+                tone: "green",
+                text: `Photo search: ${matches.length} ${matches.length === 1 ? "match" : "matches"} in captured faces`,
+              },
+            ]);
+          } finally {
+            URL.revokeObjectURL(image.src);
+          }
+        } catch (error) {
+          console.error("Searching captured faces failed.", error);
+          setCaptureSearch({
+            status: "error",
+            thumbnail: null,
+            error: "Couldn't process that photo. Try another image.",
+            matches: [],
+          });
+        }
+      })();
+    },
+    [pushEvents],
+  );
+
+  const togglePolygonDrawing = useCallback(() => {
+    const feature = activeFeatureRef.current;
+    if (feature !== "intrusion" && feature !== "staff") return;
+    const next = !polygonDrawingRef.current;
+    polygonDrawingRef.current = next;
+    setPolygonDrawingState(next);
+    polygonDraftRef.current = [];
+    polygonCursorRef.current = null;
+    setPolygonDraftCount(0);
+    paintRef.current();
+  }, []);
+
+  const addPolygonPoint = useCallback(
+    (x: number, y: number) => {
+      const feature = activeFeatureRef.current;
+      if (feature !== "intrusion" && feature !== "staff") return;
+      if (
+        !polygonDrawingRef.current ||
+        cameraModeRef.current !== "live" ||
+        pausedRef.current
+      ) {
+        return;
+      }
+      const draft = polygonDraftRef.current;
+      if (draft.length >= MAX_POLYGON_POINTS) {
+        pushEvents([
+          {
+            tone: "amber",
+            text: `Point limit reached (${MAX_POLYGON_POINTS}) — finish the area`,
+          },
+        ]);
+        return;
+      }
+      draft.push({ x: clamp01(x), y: clamp01(y) });
+      polygonCursorRef.current = draft[draft.length - 1];
+      setPolygonDraftCount(draft.length);
+      paintRef.current();
+    },
+    [pushEvents],
+  );
+
+  const updatePolygonCursor = useCallback((x: number, y: number) => {
+    const feature = activeFeatureRef.current;
+    if (feature !== "intrusion" && feature !== "staff") return;
+    if (!polygonDrawingRef.current || polygonDraftRef.current.length === 0) {
+      return;
+    }
+    polygonCursorRef.current = { x: clamp01(x), y: clamp01(y) };
+    paintRef.current();
+  }, []);
+
+  const undoPolygonPoint = useCallback(() => {
+    const draft = polygonDraftRef.current;
+    if (draft.length === 0) return;
+    draft.pop();
+    polygonCursorRef.current = draft[draft.length - 1] ?? null;
+    setPolygonDraftCount(draft.length);
+    paintRef.current();
+  }, []);
+
+  const finishPolygon = useCallback(() => {
+    const feature = activeFeatureRef.current;
+    if (feature !== "intrusion" && feature !== "staff") return;
+    const draft = polygonDraftRef.current;
+    if (draft.length < 3) {
+      pushEvents([
+        { tone: "amber", text: "Add at least 3 points to mark the area" },
+      ]);
+      return;
+    }
+    if (
+      feature === "intrusion" &&
+      intrusionAreasRef.current.length >= MAX_INTRUSION_AREAS
+    ) {
+      pushEvents([
+        { tone: "amber", text: `Area limit reached (${MAX_INTRUSION_AREAS})` },
+      ]);
+      return;
+    }
+
+    nextPolygonIdRef.current += 1;
+    const area: RoiPolygon = {
+      id: nextPolygonIdRef.current,
+      points: draft.map((point) => ({ ...point })),
+    };
+    polygonDraftRef.current = [];
+    polygonCursorRef.current = null;
+    polygonDrawingRef.current = false;
+    setPolygonDrawingState(false);
+    setPolygonDraftCount(0);
+
+    if (feature === "intrusion") {
+      const next = [...intrusionAreasRef.current, area];
+      intrusionAreasRef.current = next;
+      setIntrusionAreas(next);
+      intrusionRuntimeRef.current.set(area.id, {
+        trackIds: [],
+        missingSeconds: 0,
+        announced: false,
+      });
+      intrusionTickRef.current = 0;
+      pushEvents([
+        { tone: "green", text: `Intrusion area ${next.length} marked` },
+      ]);
+    } else {
+      staffAreaRef.current = area;
+      setStaffArea(area);
+      const runtime = staffRuntimeRef.current;
+      runtime.presentTrackIds = [];
+      runtime.missingSeconds = 0;
+      runtime.alert = false;
+      runtime.lastSeen = null;
+      staffTickRef.current = 0;
+      publishStaffStatus();
+      pushEvents([{ tone: "green", text: "Designated area marked" }]);
+    }
+    paintRef.current();
+  }, [publishStaffStatus, pushEvents]);
+
+  const clearPolygons = useCallback(() => {
+    const feature = activeFeatureRef.current;
+    if (feature !== "intrusion" && feature !== "staff") return;
+    polygonDraftRef.current = [];
+    polygonCursorRef.current = null;
+    polygonDrawingRef.current = true;
+    setPolygonDrawingState(true);
+    setPolygonDraftCount(0);
+
+    if (feature === "intrusion") {
+      if (intrusionAreasRef.current.length === 0) {
+        paintRef.current();
+        return;
+      }
+      intrusionAreasRef.current = [];
+      setIntrusionAreas([]);
+      intrusionRuntimeRef.current.clear();
+      intrusionTickRef.current = 0;
+      setIntrusionAlerts([]);
+      pushEvents([{ tone: "amber", text: "All intrusion areas cleared" }]);
+    } else {
+      if (staffAreaRef.current === null) {
+        paintRef.current();
+        return;
+      }
+      staffAreaRef.current = null;
+      setStaffArea(null);
+      resetStaffTimer();
+      publishStaffStatus();
+      pushEvents([{ tone: "amber", text: "Designated area cleared" }]);
+    }
+    paintRef.current();
+  }, [publishStaffStatus, pushEvents, resetStaffTimer]);
+
+  const removeIntrusionArea = useCallback(
+    (id: number) => {
+      const existing = intrusionAreasRef.current;
+      const next = existing.filter((area) => area.id !== id);
+      if (next.length === existing.length) return;
+      const index = existing.findIndex((area) => area.id === id);
+      intrusionAreasRef.current = next;
+      setIntrusionAreas(next);
+      intrusionRuntimeRef.current.delete(id);
+      intrusionTickRef.current = 0;
+      setIntrusionAlerts((current) =>
+        current.filter((item) => item.areaId !== id),
+      );
+      paintRef.current();
+      pushEvents([
+        { tone: "amber", text: `Intrusion area ${index + 1} removed` },
+      ]);
+    },
+    [pushEvents],
+  );
+
+  const setStaffSeconds = useCallback(
+    (seconds: number) => {
+      if (!Number.isFinite(seconds)) return;
+      const next = Math.max(
+        MIN_STAFF_SECONDS,
+        Math.min(MAX_STAFF_SECONDS, Math.round(seconds)),
+      );
+      if (next === staffSecondsRef.current) return;
+      staffSecondsRef.current = next;
+      setStaffSecondsState(next);
+      const runtime = staffRuntimeRef.current;
+      runtime.missingSeconds = 0;
+      runtime.alert = false;
+      staffTickRef.current = 0;
+      publishStaffStatus();
+      if (activeFeatureRef.current === "staff") paintRef.current();
+    },
+    [publishStaffStatus],
   );
 
   const toggleClass = useCallback((label: string) => {
@@ -1374,6 +2265,7 @@ export function useVisionDemo(): VisionDemoController {
 
   const retryModels = useCallback(() => {
     setModelStatus({ object: "loading", face: "loading", head: "loading" });
+    setFaceApiStatus("loading");
     setStats(EMPTY_STATS);
     statsFeatureRef.current = null;
     pushEvents([{ tone: "amber", text: "Reloading detection" }]);
@@ -1414,8 +2306,23 @@ export function useVisionDemo(): VisionDemoController {
       }
     }
 
+    async function bootFaceApi(): Promise<boolean> {
+      try {
+        const session = await createFaceRecognitionSession();
+        if (cancelled) return false;
+        faceApiRef.current = session;
+        setFaceApiStatus("ready");
+        return true;
+      } catch (error) {
+        console.error("Failed to load face-api.js face recognition.", error);
+        if (!cancelled) setFaceApiStatus("error");
+        return false;
+      }
+    }
+
     async function bootModels() {
       const headPromise = bootHead();
+      const faceApiPromise = bootFaceApi();
       let loadedAny = false;
       let vision;
       try {
@@ -1429,8 +2336,11 @@ export function useVisionDemo(): VisionDemoController {
             face: "error",
           }));
         }
-        const headOk = await headPromise;
-        if (headOk && !cancelled) {
+        const [headOk, faceApiOk] = await Promise.all([
+          headPromise,
+          faceApiPromise,
+        ]);
+        if ((headOk || faceApiOk) && !cancelled) {
           pushEvents([{ tone: "green", text: "Detection ready" }]);
         }
         return;
@@ -1497,8 +2407,11 @@ export function useVisionDemo(): VisionDemoController {
         }
       }
 
-      const headOk = await headPromise;
-      if ((loadedAny || headOk) && !cancelled) {
+      const [headOk, faceApiOk] = await Promise.all([
+        headPromise,
+        faceApiPromise,
+      ]);
+      if ((loadedAny || headOk || faceApiOk) && !cancelled) {
         pushEvents([{ tone: "green", text: "Detection ready" }]);
       }
     }
@@ -1517,6 +2430,7 @@ export function useVisionDemo(): VisionDemoController {
       objectDetectorRef.current = null;
       faceDetectorRef.current = null;
       headSessionRef.current = null;
+      faceApiRef.current = null;
     };
   }, [modelAttempt, pushEvents]);
 
@@ -1579,6 +2493,75 @@ export function useVisionDemo(): VisionDemoController {
       if (timer !== null) window.clearTimeout(timer);
     };
   }, [modelStatus.head]);
+
+  // face-api.js recognition loop: runs the Tiny Face Detector + 128-D
+  // descriptor on live frames whenever a face feature needs matching.
+  useEffect(() => {
+    if (faceApiStatus !== "ready") return;
+    let cancelled = false;
+    let timer: number | null = null;
+    let lastErrorLogAt = 0;
+
+    const schedule = (delay: number) => {
+      if (cancelled) return;
+      timer = window.setTimeout(() => void step(), delay);
+    };
+
+    const step = async () => {
+      if (cancelled) return;
+      const feature = activeFeatureRef.current;
+      const context = recognitionContextForFeature(
+        feature,
+        roiModelRef.current,
+      );
+      const session = faceApiRef.current;
+      const video = videoRef.current;
+      const wants =
+        session !== null &&
+        context !== null &&
+        cameraModeRef.current === "live" &&
+        !pausedRef.current;
+      if (
+        !wants ||
+        !session ||
+        !context ||
+        !video ||
+        video.readyState < 2 ||
+        video.videoWidth === 0
+      ) {
+        schedule(140);
+        return;
+      }
+
+      const epoch = faceApiEpochRef.current;
+      const startedAt = performance.now();
+      try {
+        const faces = await session.detect(video);
+        if (!cancelled && epoch === faceApiEpochRef.current) {
+          faceApiSeqRef.current += 1;
+          faceApiResultRef.current = {
+            seq: faceApiSeqRef.current,
+            context,
+            faces,
+            latency: performance.now() - startedAt,
+          };
+        }
+      } catch (error) {
+        if (startedAt - lastErrorLogAt > 4000) {
+          lastErrorLogAt = startedAt;
+          console.error("Face recognition failed for a frame.", error);
+        }
+      }
+      const elapsed = performance.now() - startedAt;
+      schedule(Math.max(20, FACE_API_INTERVAL_MS - elapsed));
+    };
+
+    schedule(0);
+    return () => {
+      cancelled = true;
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [faceApiStatus]);
 
   // Canvas sizing, crisp DPR rendering and repaint on layout changes.
   useEffect(() => {
@@ -1647,6 +2630,47 @@ export function useVisionDemo(): VisionDemoController {
         waitOverlay = { timers };
       }
 
+      let polygonOverlay: PolygonOverlay | null = null;
+      if (feature === "intrusion") {
+        const runtimes = intrusionRuntimeRef.current;
+        polygonOverlay = {
+          areas: intrusionAreasRef.current.map((area, index) => {
+            const runtime = runtimes.get(area.id);
+            const alert = (runtime?.trackIds.length ?? 0) > 0;
+            return {
+              id: area.id,
+              points: area.points,
+              tone: alert ? "red" : "amber",
+              label: alert ? `Intrusion · Area ${index + 1}` : `Area ${index + 1}`,
+            };
+          }),
+          draft: polygonDraftRef.current,
+          cursor: polygonCursorRef.current,
+        };
+      } else if (feature === "staff") {
+        const area = staffAreaRef.current;
+        const runtime = staffRuntimeRef.current;
+        const present = runtime.presentTrackIds.length > 0;
+        polygonOverlay = {
+          areas: area
+            ? [
+                {
+                  id: area.id,
+                  points: area.points,
+                  tone: runtime.alert ? "red" : present ? "green" : "amber",
+                  label: runtime.alert
+                    ? "Staff missing"
+                    : present
+                      ? "Staff present"
+                      : "Designated area",
+                },
+              ]
+            : [],
+          draft: polygonDraftRef.current,
+          cursor: polygonCursorRef.current,
+        };
+      }
+
       drawScene(
         context,
         size.width,
@@ -1656,6 +2680,7 @@ export function useVisionDemo(): VisionDemoController {
         roiOverlay,
         seatOverlay,
         waitOverlay,
+        polygonOverlay,
       );
 
       if (activeFeatureRef.current === "heatmap") {
@@ -2089,7 +3114,185 @@ export function useVisionDemo(): VisionDemoController {
       if (changed) publishWaiters();
     };
 
+    const runIntrusion = (
+      tracked: TrackedDetection[],
+      video: HTMLVideoElement,
+      nowMs: number,
+    ): number[] => {
+      const areas = intrusionAreasRef.current;
+      const runtimes = intrusionRuntimeRef.current;
+      const nowSeconds = nowMs / 1000;
+      const previous = intrusionTickRef.current;
+      const dt =
+        previous > 0
+          ? Math.max(0, Math.min(0.5, nowSeconds - previous))
+          : 0;
+      intrusionTickRef.current = nowSeconds;
+
+      for (const id of [...runtimes.keys()]) {
+        if (!areas.some((area) => area.id === id)) runtimes.delete(id);
+      }
+      if (areas.length === 0) return [];
+
+      const size = canvasSizeRef.current;
+      const alertTrackIds = new Set<number>();
+      const events: Array<{ tone: EventTone; text: string }> = [];
+      let changed = false;
+
+      for (let index = 0; index < areas.length; index += 1) {
+        const area = areas[index];
+        let runtime = runtimes.get(area.id);
+        if (!runtime) {
+          runtime = { trackIds: [], missingSeconds: 0, announced: false };
+          runtimes.set(area.id, runtime);
+        }
+
+        const inside: number[] = [];
+        if (size.width > 0 && size.height > 0) {
+          for (const detection of tracked) {
+            const bbox = detection.boundingBox;
+            if (!bbox || detection.trackId === undefined) continue;
+            const center = detectionCenterInDisplay(
+              bbox,
+              size.width,
+              size.height,
+              video.videoWidth,
+              video.videoHeight,
+              mirrorCameraRef.current,
+            );
+            if (pointInPolygon(center.x, center.y, area.points)) {
+              inside.push(detection.trackId);
+            }
+          }
+        }
+
+        const wasActive = runtime.trackIds.length > 0;
+        if (inside.length > 0) {
+          runtime.missingSeconds = 0;
+          const known = new Set(runtime.trackIds);
+          const added = inside.filter((id) => !known.has(id));
+          runtime.trackIds = inside;
+          if (added.length > 0) {
+            for (const id of added) {
+              events.push({
+                tone: "red",
+                text: `Intrusion detected · Person · ID ${formatTrackId(id)} · Area ${index + 1}`,
+              });
+            }
+            changed = true;
+          }
+          runtime.announced = true;
+          for (const id of inside) alertTrackIds.add(id);
+        } else if (wasActive) {
+          runtime.missingSeconds += dt;
+          if (runtime.missingSeconds >= INTRUSION_CLEAR_GRACE_SECONDS) {
+            runtime.trackIds = [];
+            runtime.missingSeconds = 0;
+            runtime.announced = false;
+            changed = true;
+            events.push({
+              tone: "green",
+              text: `Intrusion cleared · Area ${index + 1}`,
+            });
+          } else {
+            for (const id of runtime.trackIds) alertTrackIds.add(id);
+          }
+        }
+      }
+
+      if (events.length > 0) pushEvents(events);
+      if (changed) publishIntrusionAlerts();
+      return [...alertTrackIds];
+    };
+
+    const runStaff = (
+      tracked: TrackedDetection[],
+      video: HTMLVideoElement,
+      nowMs: number,
+    ) => {
+      const area = staffAreaRef.current;
+      const runtime = staffRuntimeRef.current;
+      const nowSeconds = nowMs / 1000;
+      const previous = staffTickRef.current;
+      const dt =
+        previous > 0
+          ? Math.max(0, Math.min(0.5, nowSeconds - previous))
+          : 0;
+      staffTickRef.current = nowSeconds;
+      if (!area) return;
+
+      const size = canvasSizeRef.current;
+      const present: Array<{
+        trackId: number;
+        bbox: NonNullable<TrackedDetection["boundingBox"]>;
+      }> = [];
+      if (size.width > 0 && size.height > 0) {
+        for (const detection of tracked) {
+          const bbox = detection.boundingBox;
+          if (!bbox || detection.trackId === undefined) continue;
+          const center = detectionCenterInDisplay(
+            bbox,
+            size.width,
+            size.height,
+            video.videoWidth,
+            video.videoHeight,
+            mirrorCameraRef.current,
+          );
+          if (pointInPolygon(center.x, center.y, area.points)) {
+            present.push({ trackId: detection.trackId, bbox });
+          }
+        }
+      }
+
+      const events: Array<{ tone: EventTone; text: string }> = [];
+      if (present.length > 0) {
+        runtime.missingSeconds = 0;
+        const wasAlert = runtime.alert;
+        runtime.alert = false;
+        runtime.presentTrackIds = present.map((person) => person.trackId);
+        const first = present[0];
+        if (
+          !runtime.lastSeen ||
+          runtime.lastSeen.trackId !== first.trackId ||
+          !runtime.lastSeen.thumbnail
+        ) {
+          runtime.lastSeen = {
+            trackId: first.trackId,
+            thumbnail: capturePersonThumbnail(
+              video,
+              first.bbox,
+              mirrorCameraRef.current,
+            ),
+            timeLabel: formatClock(new Date()),
+            seenAtMs: Date.now(),
+          };
+        } else {
+          runtime.lastSeen.timeLabel = formatClock(new Date());
+          runtime.lastSeen.seenAtMs = Date.now();
+        }
+        if (wasAlert) {
+          events.push({
+            tone: "green",
+            text: "Staff present — missing alert cleared",
+          });
+        }
+      } else {
+        runtime.presentTrackIds = [];
+        runtime.missingSeconds += dt;
+        const threshold = staffSecondsRef.current;
+        if (!runtime.alert && runtime.missingSeconds >= threshold) {
+          runtime.alert = true;
+          events.push({
+            tone: "red",
+            text: `Staff missing from designated area for ${formatSeconds(threshold)}`,
+          });
+        }
+      }
+      if (events.length > 0) pushEvents(events);
+    };
+
     let lastHeadSeq = -1;
+    let lastFaceApiSeq = -1;
 
     const tick = (now: number) => {
       if (cancelled) return;
@@ -2195,6 +3398,14 @@ export function useVisionDemo(): VisionDemoController {
         const tracked = getTracker().update(allDetections, now / 1000);
         targets = tracked;
         newTrackEvents = collectNewTrackEvents(tracked);
+      } else if (feature === "intrusion" || feature === "staff") {
+        // Intrusion and Staff Missing track people only, ignoring the class filter.
+        const persons = allDetections.filter(
+          (detection) => detection.categories[0]?.categoryName === "person",
+        );
+        const tracked = getTracker().update(persons, now / 1000);
+        targets = tracked;
+        newTrackEvents = collectNewTrackEvents(tracked);
       } else if (feature === "roi") {
         const activeRois = roisRef.current;
         const size = canvasSizeRef.current;
@@ -2288,12 +3499,10 @@ export function useVisionDemo(): VisionDemoController {
           addPersonCentroidHeat(heatGridRef.current, centroids, dt);
         }
 
-        latestFacesRef.current = [];
         lastSceneRef.current = null;
         paintRef.current();
       } else if (feature === "seat") {
         updateSeats(targets as TrackedDetection[], video, now);
-        latestFacesRef.current = [];
         lastSceneRef.current = {
           feature: "object",
           mode: "detect",
@@ -2305,7 +3514,6 @@ export function useVisionDemo(): VisionDemoController {
         paintRef.current();
       } else if (usesHeadDetector(feature)) {
         updateWaiting(targets as TrackedDetection[], video, now);
-        latestFacesRef.current = [];
         lastSceneRef.current = {
           feature: "object",
           mode: "detect",
@@ -2315,115 +3523,232 @@ export function useVisionDemo(): VisionDemoController {
           mirrored: mirrorCameraRef.current,
         };
         paintRef.current();
-      } else {
-        // Face tracks get stable IDs. A track is matched against registered
-        // people a few times per second; after three hits the whole track ID is
-        // bound to that name for the rest of its life.
-        let trackNames: Record<number, string> | undefined;
-        if (kind === "face") {
-        const trackedFaces = getFaceTracker().update(targets, now / 1000);
-        targets = trackedFaces;
-
-        const people = registeredPeopleRef.current;
-        const identities = faceIdentityRef.current;
-        for (const [trackId, personId] of [...identities.entries()]) {
-          if (!people.some((person) => person.id === personId)) {
-            identities.delete(trackId);
-          }
-        }
-        if (people.length === 0) {
-          identities.clear();
-          faceMatchHitsRef.current.clear();
-        }
-
-        const names: Record<number, string> = {};
-        for (const face of trackedFaces) {
-          const assigned = identities.get(face.trackId);
-          if (assigned) {
-            const person = people.find((item) => item.id === assigned);
-            if (person) {
-              names[face.trackId] = person.name;
-              continue;
-            }
-            identities.delete(face.trackId);
-          }
-
-          if (people.length === 0 || !face.boundingBox) continue;
-          const lastEval = lastFaceEvalRef.current.get(face.trackId) ?? 0;
-          if (now - lastEval < FACE_RECOGNITION_INTERVAL_MS) continue;
-          lastFaceEvalRef.current.set(face.trackId, now);
-
-          const descriptor = computeFaceDescriptor(
+      } else if (feature === "intrusion" || feature === "staff") {
+        let alertTrackIds: number[] = [];
+        if (feature === "intrusion") {
+          alertTrackIds = runIntrusion(
+            targets as TrackedDetection[],
             video,
-            face.boundingBox,
-            face.keypoints,
+            now,
           );
-          if (!descriptor) continue;
+        } else {
+          runStaff(targets as TrackedDetection[], video, now);
+        }
+        lastSceneRef.current = {
+          feature: "object",
+          mode: "detect",
+          detections: targets,
+          sourceWidth: video.videoWidth,
+          sourceHeight: video.videoHeight,
+          mirrored: mirrorCameraRef.current,
+          alertTrackIds,
+        };
+        paintRef.current();
+      } else {
+        // Face tracks get stable IDs. face-api.js descriptors are compared
+        // against registered people, blacklisted people, or used to fill the
+        // DeepSORT capture gallery.
+        let trackLabels: Record<number, FaceTrackLabel> | undefined;
+        if (kind === "face") {
+          const trackedFaces = getFaceTracker().update(targets, now / 1000);
+          targets = trackedFaces;
 
-          let bestPerson: RegisteredPerson | null = null;
-          let bestScore = Number.NEGATIVE_INFINITY;
-          for (const person of people) {
-            const score = cosineSimilarity(descriptor, person.descriptor);
-            if (score > bestScore) {
-              bestScore = score;
-              bestPerson = person;
+          const context = recognitionContextForFeature(feature, roiModelNow);
+          const bindings = faceBindingsRef.current;
+          const recognitionList: Array<{
+            id: string;
+            name: string;
+            descriptor: number[];
+          }> =
+            context === "blacklist"
+              ? blacklistRef.current
+              : registeredPeopleRef.current;
+
+          // Drop bindings whose person was removed from the relevant list.
+          if (context !== "deepsort") {
+            for (const [trackId, binding] of [...bindings.entries()]) {
+              if (
+                !recognitionList.some(
+                  (person) => person.id === binding.personId,
+                )
+              ) {
+                bindings.delete(trackId);
+              }
+            }
+            if (recognitionList.length === 0) {
+              bindings.clear();
+              faceMatchHitsRef.current.clear();
             }
           }
 
-          if (bestPerson && bestScore >= FACE_MATCH_THRESHOLD) {
-            const key = `${face.trackId}:${bestPerson.id}`;
-            const hits = (faceMatchHitsRef.current.get(key) ?? 0) + 1;
-            faceMatchHitsRef.current.set(key, hits);
-            if (hits >= FACE_MATCH_HITS_REQUIRED) {
-              identities.set(face.trackId, bestPerson.id);
-              names[face.trackId] = bestPerson.name;
-              pushEvents([
-                {
-                  tone: "green",
-                  text: `${bestPerson.name} recognized · ID ${formatTrackId(face.trackId)}`,
-                },
-              ]);
+          const result = faceApiResultRef.current;
+          if (
+            context &&
+            result &&
+            result.context === context &&
+            result.seq !== lastFaceApiSeq
+          ) {
+            lastFaceApiSeq = result.seq;
+            const claimed = new Set<number>();
+            const events: Array<{ tone: EventTone; text: string }> = [];
+            let capturesChanged = false;
+
+            for (const face of trackedFaces) {
+              const bbox = face.boundingBox;
+              if (!bbox) continue;
+              let bestIndex = -1;
+              let bestOverlap = 0.2;
+              for (let index = 0; index < result.faces.length; index += 1) {
+                if (claimed.has(index)) continue;
+                const overlap = boxIoU(
+                  {
+                    x: bbox.originX,
+                    y: bbox.originY,
+                    width: bbox.width,
+                    height: bbox.height,
+                  },
+                  result.faces[index].box,
+                );
+                if (overlap > bestOverlap) {
+                  bestOverlap = overlap;
+                  bestIndex = index;
+                }
+              }
+              if (bestIndex < 0) continue;
+              claimed.add(bestIndex);
+              const apiFace = result.faces[bestIndex];
+
+              if (context === "deepsort") {
+                // Capture every tracked face as a photo + embedding, at most
+                // once every few seconds per track.
+                const lastCapture =
+                  lastCaptureAtRef.current.get(face.trackId) ?? 0;
+                if (
+                  lastCapture > 0 &&
+                  now - lastCapture < CAPTURE_INTERVAL_MS
+                ) {
+                  continue;
+                }
+                lastCaptureAtRef.current.set(face.trackId, now);
+                const thumbnail = captureFaceThumbnail(
+                  video,
+                  video.videoWidth,
+                  video.videoHeight,
+                  apiFace.box,
+                  mirrorCameraRef.current,
+                );
+                if (!thumbnail) continue;
+                captureIdRef.current += 1;
+                const record: CaptureRecord = {
+                  id: captureIdRef.current,
+                  trackId: face.trackId,
+                  capturedAt: Date.now(),
+                  timeLabel: formatClock(new Date()),
+                  descriptor: apiFace.descriptor,
+                  thumbnail,
+                };
+                capturesRef.current = [record, ...capturesRef.current].slice(
+                  0,
+                  MAX_CAPTURES,
+                );
+                capturesChanged = true;
+                continue;
+              }
+
+              if (recognitionList.length === 0) continue;
+              let bestPerson: {
+                id: string;
+                name: string;
+                descriptor: number[];
+              } | null = null;
+              let bestDistance = Number.POSITIVE_INFINITY;
+              for (const person of recognitionList) {
+                const distance = euclideanDistance(
+                  apiFace.descriptor,
+                  person.descriptor,
+                );
+                if (distance < bestDistance) {
+                  bestDistance = distance;
+                  bestPerson = person;
+                }
+              }
+              if (!bestPerson || bestDistance > FACE_MATCH_DISTANCE) continue;
+
+              const accuracy = accuracyFromDistance(bestDistance);
+              const binding = bindings.get(face.trackId);
+              if (binding) {
+                if (binding.personId === bestPerson.id) {
+                  binding.accuracy = accuracy;
+                }
+                continue;
+              }
+
+              // Three matching passes bind the whole track ID to the person.
+              const key = `${face.trackId}:${bestPerson.id}`;
+              const hits = (faceMatchHitsRef.current.get(key) ?? 0) + 1;
+              faceMatchHitsRef.current.set(key, hits);
+              if (hits >= FACE_MATCH_HITS_REQUIRED) {
+                bindings.set(face.trackId, {
+                  personId: bestPerson.id,
+                  accuracy,
+                });
+                events.push(
+                  context === "blacklist"
+                    ? {
+                        tone: "red",
+                        text: `Blacklisted person detected · ${bestPerson.name} · ${accuracy}%`,
+                      }
+                    : {
+                        tone: "green",
+                        text: `${bestPerson.name} recognized · ${accuracy}% · ID ${formatTrackId(face.trackId)}`,
+                      },
+                );
+              }
             }
+
+            if (capturesChanged) {
+              setCaptures(capturesRef.current);
+              applyCaptureSearch();
+            }
+            if (events.length > 0) pushEvents(events);
+          }
+
+          if (
+            context &&
+            context !== "deepsort" &&
+            recognitionList.length > 0
+          ) {
+            const labels: Record<number, FaceTrackLabel> = {};
+            const isBlacklist = context === "blacklist";
+            for (const face of trackedFaces) {
+              const binding = bindings.get(face.trackId);
+              if (!binding) continue;
+              const person = recognitionList.find(
+                (item) => item.id === binding.personId,
+              );
+              if (!person) {
+                bindings.delete(face.trackId);
+                continue;
+              }
+              labels[face.trackId] = {
+                text: `${person.name} · ${binding.accuracy}%`,
+                alert: isBlacklist,
+              };
+            }
+            if (Object.keys(labels).length > 0) trackLabels = labels;
           }
         }
-        if (Object.keys(names).length > 0) trackNames = names;
 
-        const size = canvasSizeRef.current;
-        latestFacesRef.current =
-          size.width > 0 && size.height > 0
-            ? trackedFaces.flatMap((face) => {
-                const bbox = face.boundingBox;
-                if (!bbox) return [];
-                return [
-                  {
-                    trackId: face.trackId,
-                    detection: face,
-                    rect: detectionRectInDisplay(
-                      bbox,
-                      size.width,
-                      size.height,
-                      video.videoWidth,
-                      video.videoHeight,
-                      mirrorCameraRef.current,
-                    ),
-                  },
-                ];
-              })
-            : [];
-      } else {
-        latestFacesRef.current = [];
-      }
-
-      lastSceneRef.current = {
-        feature: kind,
-        mode,
-        detections: targets,
-        sourceWidth: video.videoWidth,
-        sourceHeight: video.videoHeight,
-        mirrored: mirrorCameraRef.current,
-        trackNames,
-      };
-      paintRef.current();
+        lastSceneRef.current = {
+          feature: kind,
+          mode,
+          detections: targets,
+          sourceWidth: video.videoWidth,
+          sourceHeight: video.videoHeight,
+          mirrored: mirrorCameraRef.current,
+          trackLabels,
+        };
+        paintRef.current();
       }
 
       if (newTrackEvents.length > 0) pushEvents(newTrackEvents);
@@ -2444,6 +3769,64 @@ export function useVisionDemo(): VisionDemoController {
         setStats(nextStats);
         if (feature === "seat") publishSeatStatuses();
         if (usesHeadDetector(feature)) publishWaiters();
+        if (feature === "intrusion") publishIntrusionAlerts();
+        if (feature === "staff") publishStaffStatus();
+        if (kind === "face") {
+          const trackedFaces = targets as TrackedDetection[];
+          const bindings = faceBindingsRef.current;
+          const personRecognition = (
+            list: Array<{ id: string; name: string; thumbnail: string }>,
+          ) => {
+            const found: Array<{
+              personId: string;
+              name: string;
+              thumbnail: string;
+              accuracy: number;
+              trackId: number;
+            }> = [];
+            for (const face of trackedFaces) {
+              const binding = bindings.get(face.trackId);
+              if (!binding) continue;
+              if (found.some((item) => item.personId === binding.personId)) {
+                continue;
+              }
+              const person = list.find((item) => item.id === binding.personId);
+              if (!person) continue;
+              found.push({
+                personId: person.id,
+                name: person.name,
+                thumbnail: person.thumbnail,
+                accuracy: binding.accuracy,
+                trackId: face.trackId,
+              });
+            }
+            return found;
+          };
+
+          if (feature === "blacklist") {
+            setBlacklistAlerts(
+              personRecognition(blacklistRef.current).map((item) => ({
+                personId: item.personId,
+                name: item.name,
+                thumbnail: item.thumbnail,
+                accuracy: item.accuracy,
+                trackId: item.trackId,
+              })),
+            );
+          } else if (feature === "face" || feature === "roi") {
+            setBlacklistAlerts([]);
+            setActiveRecognitions(
+              personRecognition(registeredPeopleRef.current).map((item) => ({
+                personId: item.personId,
+                accuracy: item.accuracy,
+                trackId: item.trackId,
+              })),
+            );
+          } else {
+            setActiveRecognitions([]);
+            setBlacklistAlerts([]);
+          }
+        }
 
         // Event feed for aggregate / face detections. Object Detect and ROI
         // object tracking publish "tracked · ID" events when new tracks appear.
@@ -2489,7 +3872,14 @@ export function useVisionDemo(): VisionDemoController {
       cancelled = true;
       cancelAnimationFrame(animationFrame);
     };
-  }, [publishSeatStatuses, publishWaiters, pushEvents]);
+  }, [
+    applyCaptureSearch,
+    publishIntrusionAlerts,
+    publishSeatStatuses,
+    publishStaffStatus,
+    publishWaiters,
+    pushEvents,
+  ]);
 
   return {
     activeFeature,
@@ -2521,6 +3911,20 @@ export function useVisionDemo(): VisionDemoController {
     savePendingPerson,
     cancelPendingRegistration,
     removeRegisteredPerson,
+    faceApiStatus,
+    photoProcessing,
+    photoError,
+    handleFacePhoto,
+    clearPhotoError,
+    activeRecognitions,
+    blacklistPeople,
+    blacklistAlerts,
+    removeBlacklistPerson,
+    captures,
+    captureSearch,
+    clearCaptures,
+    searchCapturedFaces,
+    clearCaptureSearch,
     seatMode,
     setSeatMode,
     seatSeconds,
@@ -2536,6 +3940,21 @@ export function useVisionDemo(): VisionDemoController {
     endSeatDraft,
     cancelSeatDraft,
     waiters,
+    intrusionAreas,
+    removeIntrusionArea,
+    intrusionAlerts,
+    staffArea,
+    staffStatus,
+    staffSeconds,
+    setStaffSeconds,
+    polygonDrawing,
+    polygonDraftCount,
+    togglePolygonDrawing,
+    addPolygonPoint,
+    updatePolygonCursor,
+    finishPolygon,
+    undoPolygonPoint,
+    clearPolygons,
     health,
     resetHealthBaseline,
     stageRef,
