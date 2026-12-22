@@ -5,6 +5,7 @@ import {
   type ActiveMode,
   type DetectionKind,
 } from "./features";
+import { formatSeconds, type SeatRuleMode } from "./seat";
 import { formatTrackId, type TrackedDetection } from "./tracker";
 
 export interface RoiRect {
@@ -20,6 +21,22 @@ export interface RoiOverlay {
   rois: RoiRect[];
   draft: RoiRect | null;
   accent: "green" | "blue";
+}
+
+export interface SeatOverlayItem extends RoiRect {
+  alert: boolean;
+  occupied: boolean;
+  occupantTrackId: number | null;
+  elapsedSeconds: number;
+  emptyElapsed: number;
+}
+
+export interface SeatOverlay {
+  seats: SeatOverlayItem[];
+  draft: RoiRect | null;
+  mode: SeatRuleMode;
+  /** Elapsed dwell time per occupant track ID, shown above that person's box. */
+  personTimers: Record<number, { seconds: number; alert: boolean }>;
 }
 
 export interface SceneSnapshot {
@@ -44,7 +61,16 @@ const FACE_LABEL_BG = "rgba(228, 240, 255, 0.97)";
 const FACE_LABEL_TEXT = "#1D5FBF";
 const KNOWN_LABEL_BG = "rgba(29, 78, 216, 0.97)";
 const KNOWN_LABEL_TEXT = "#FFFFFF";
+const AMBER_LABEL_BG = "rgba(254, 243, 199, 0.97)";
+const AMBER_LABEL_TEXT = "#92400E";
+const RED_LABEL_BG = "rgba(254, 226, 226, 0.97)";
+const RED_LABEL_TEXT = "#B42318";
 const FACE_POINT_RED = "#EF4444";
+
+const SEAT_AMBER = "#F59E0B";
+const SEAT_ALERT_RED = "#E5484D";
+const SEAT_FILL = "rgba(245, 158, 11, 0.08)";
+const SEAT_ALERT_FILL = "rgba(229, 72, 77, 0.11)";
 
 let cachedFontFamily: string | null = null;
 let pixelBuffer: HTMLCanvasElement | null = null;
@@ -210,7 +236,7 @@ function drawLabel(
   anchorY: number,
   canvasWidth: number,
   canvasHeight: number,
-  palette: "green" | "blue" | "navy" = "green",
+  palette: "green" | "blue" | "navy" | "amber" | "red" = "green",
 ) {
   // Shrink labels slightly on phone-sized feeds so dense scenes stay readable.
   const compact = canvasWidth < 520;
@@ -237,17 +263,25 @@ function drawLabel(
   context.fillStyle =
     palette === "navy"
       ? KNOWN_LABEL_BG
-      : palette === "blue"
-        ? FACE_LABEL_BG
-        : LABEL_BG;
+      : palette === "amber"
+        ? AMBER_LABEL_BG
+        : palette === "red"
+          ? RED_LABEL_BG
+          : palette === "blue"
+            ? FACE_LABEL_BG
+            : LABEL_BG;
   context.fill();
 
   context.fillStyle =
     palette === "navy"
       ? KNOWN_LABEL_TEXT
-      : palette === "blue"
-        ? FACE_LABEL_TEXT
-        : LABEL_TEXT;
+      : palette === "amber"
+        ? AMBER_LABEL_TEXT
+        : palette === "red"
+          ? RED_LABEL_TEXT
+          : palette === "blue"
+            ? FACE_LABEL_TEXT
+            : LABEL_TEXT;
   context.textBaseline = "middle";
   context.font = labelFont(fontPx);
   context.fillText(text, x + padX, y + height / 2 + 0.5);
@@ -782,6 +816,143 @@ function drawRoiOverlay(
   if (overlay.draft) drawShape(overlay.draft, true);
 }
 
+function drawSeatZones(
+  context: CanvasRenderingContext2D,
+  canvasWidth: number,
+  canvasHeight: number,
+  overlay: SeatOverlay,
+) {
+  for (const seat of overlay.seats) {
+    const x = seat.x * canvasWidth;
+    const y = seat.y * canvasHeight;
+    const w = seat.w * canvasWidth;
+    const h = seat.h * canvasHeight;
+
+    context.save();
+    roundedRectPath(context, x, y, w, h, 12);
+    context.fillStyle = seat.alert ? SEAT_ALERT_FILL : SEAT_FILL;
+    context.fill();
+    context.strokeStyle = seat.alert ? SEAT_ALERT_RED : SEAT_AMBER;
+    context.lineWidth = 2;
+    context.setLineDash([8, 5]);
+    context.stroke();
+    context.restore();
+  }
+
+  if (overlay.draft) {
+    const x = overlay.draft.x * canvasWidth;
+    const y = overlay.draft.y * canvasHeight;
+    const w = overlay.draft.w * canvasWidth;
+    const h = overlay.draft.h * canvasHeight;
+    context.save();
+    roundedRectPath(context, x, y, w, h, 12);
+    context.fillStyle = "rgba(245, 158, 11, 0.14)";
+    context.fill();
+    context.strokeStyle = SEAT_AMBER;
+    context.globalAlpha = 0.85;
+    context.lineWidth = 2;
+    context.setLineDash([5, 4]);
+    context.stroke();
+    context.restore();
+  }
+
+  // Labels sit above every seat shape so no stroke crosses them.
+  for (const seat of overlay.seats) {
+    const label = seat.alert
+      ? `Seat ${seat.id} · Alert`
+      : seat.occupied
+        ? `Seat ${seat.id} · Occupied`
+        : overlay.mode === "empty"
+          ? `Seat ${seat.id} · Empty ${formatSeconds(seat.emptyElapsed)}`
+          : `Seat ${seat.id} · Empty`;
+    drawLabel(
+      context,
+      label,
+      seat.x * canvasWidth,
+      seat.y * canvasHeight,
+      canvasWidth,
+      canvasHeight,
+      seat.alert ? "red" : "amber",
+    );
+  }
+}
+
+/**
+ * Draw the live dwell counter above each seated person's box (above the
+ * person label). Alerts switch the chip to red with an ALERT prefix.
+ */
+function drawSeatPersonTimers(
+  context: CanvasRenderingContext2D,
+  canvasWidth: number,
+  canvasHeight: number,
+  map: CoverMap,
+  scene: SceneSnapshot,
+  overlay: SeatOverlay,
+) {
+  const compact = canvasWidth < 520;
+  const chipHeight = compact ? 20 : 22;
+  const chipFont = compact ? 10.5 : 11;
+  const labelHeight = compact ? 21 : 24;
+  const labelOffset = compact ? 4 : 5;
+  const padX = 7;
+
+  context.save();
+  for (const detection of scene.detections) {
+    const trackId = (detection as TrackedDetection).trackId;
+    const bbox = detection.boundingBox;
+    if (trackId === undefined || !bbox) continue;
+    const timer = overlay.personTimers[trackId];
+    if (!timer) continue;
+
+    const rect = mapBox(bbox, canvasWidth, map, scene.mirrored);
+    if (rect.width < 4 || rect.height < 4) continue;
+
+    const text = timer.alert
+      ? `ALERT ${formatSeconds(timer.seconds)}`
+      : formatSeconds(timer.seconds);
+    context.font = labelFont(chipFont);
+    const chipWidth = Math.ceil(context.measureText(text).width + padX * 2);
+    const chipX = Math.max(
+      6,
+      Math.min(rect.x, canvasWidth - chipWidth - 6),
+    );
+
+    const labelAbove = rect.y - labelHeight - labelOffset;
+    const labelY =
+      labelAbove >= 6
+        ? labelAbove
+        : Math.max(
+            6,
+            Math.min(rect.y + labelOffset, canvasHeight - labelHeight - 6),
+          );
+
+    let chipY = labelY - chipHeight - 4;
+    if (chipY < 6) {
+      chipY = Math.min(
+        canvasHeight - chipHeight - 6,
+        labelY + labelHeight + 4,
+      );
+    }
+
+    roundedRectPath(context, chipX, chipY, chipWidth, chipHeight, 5);
+    context.fillStyle = timer.alert
+      ? "rgba(229, 72, 77, 0.96)"
+      : "rgba(8, 7, 18, 0.88)";
+    context.fill();
+    if (!timer.alert) {
+      context.strokeStyle = "rgba(245, 158, 11, 0.55)";
+      context.lineWidth = 1;
+      context.stroke();
+    }
+
+    context.fillStyle = timer.alert ? "#FFFFFF" : "#FDE68A";
+    context.textBaseline = "middle";
+    context.font = labelFont(chipFont);
+    context.fillText(text, chipX + padX, chipY + chipHeight / 2 + 0.5);
+  }
+  context.restore();
+}
+
 export function drawScene(
   context: CanvasRenderingContext2D,
   canvasWidth: number,
@@ -789,6 +960,7 @@ export function drawScene(
   scene: SceneSnapshot | null,
   video: HTMLVideoElement | null,
   roiOverlay: RoiOverlay | null = null,
+  seatOverlay: SeatOverlay | null = null,
 ) {
   context.clearRect(0, 0, canvasWidth, canvasHeight);
   if (!scene || scene.sourceWidth <= 0 || scene.sourceHeight <= 0) return;
@@ -806,9 +978,12 @@ export function drawScene(
     return;
   }
 
-  // ROI frames sit under the detection labels so boxes stay readable.
+  // ROI and seat frames sit under the detection labels so boxes stay readable.
   if (roiOverlay) {
     drawRoiOverlay(context, canvasWidth, canvasHeight, roiOverlay);
+  }
+  if (seatOverlay) {
+    drawSeatZones(context, canvasWidth, canvasHeight, seatOverlay);
   }
 
   if (scene.feature === "face") {
@@ -819,5 +994,17 @@ export function drawScene(
     }
   } else {
     drawObjectOverlay(context, canvasWidth, canvasHeight, map, scene);
+  }
+
+  // Dwell counters go on top of the seated person's label.
+  if (seatOverlay) {
+    drawSeatPersonTimers(
+      context,
+      canvasWidth,
+      canvasHeight,
+      map,
+      scene,
+      seatOverlay,
+    );
   }
 }

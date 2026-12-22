@@ -47,6 +47,7 @@ interface AppSidebarProps {
   modelStatus: Record<ModelId, ModelStatus>;
   roiModel: RoiModel;
   healthStatus: HealthStatus;
+  seatAlert: boolean;
   cameraMode: CameraMode;
   stats: DemoStats;
   paused: boolean;
@@ -62,6 +63,7 @@ const FEATURE_ICONS: Record<FeatureId, typeof VideoCamera> = {
   roi: Selection,
   health: Webcam,
   heatmap: Waveform,
+  seat: Armchair,
 };
 
 const PLANNED_ICONS: Record<PlannedIcon, typeof Timer> = {
@@ -87,6 +89,7 @@ export function AppSidebar({
   modelStatus,
   roiModel,
   healthStatus,
+  seatAlert,
   cameraMode,
   stats,
   paused,
@@ -188,6 +191,7 @@ export function AppSidebar({
                 ? modelStatus[featureKind] === "loading"
                 : false;
               const showHealthAlert = feature.id === "health" && healthAlert;
+              const showSeatAlert = feature.id === "seat" && seatAlert;
 
               return (
                 <button
@@ -210,10 +214,10 @@ export function AppSidebar({
                     }`}
                   />
                   <span className="min-w-0 flex-1">{feature.name}</span>
-                  {showHealthAlert ? (
+                  {showHealthAlert || showSeatAlert ? (
                     <span
-                      aria-label="Camera alert"
-                      title="Camera alert"
+                      aria-label={showSeatAlert ? "Seat alert" : "Camera alert"}
+                      title={showSeatAlert ? "Seat alert" : "Camera alert"}
                       className="h-2 w-2 shrink-0 rounded-full bg-[#E5484D]"
                     />
                   ) : active && loading ? (

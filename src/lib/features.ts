@@ -4,7 +4,8 @@ export type FeatureId =
   | "face"
   | "roi"
   | "health"
-  | "heatmap";
+  | "heatmap"
+  | "seat";
 export type ModelId = "object" | "face";
 export type DetectionKind = "object" | "face";
 export type RoiModel = "object" | "face";
@@ -49,6 +50,11 @@ export const FEATURES: readonly FeatureMeta[] = [
     id: "heatmap",
     name: "Heat Map",
     detectionLabel: "Heat Map",
+  },
+  {
+    id: "seat",
+    name: "Seat Occupancy",
+    detectionLabel: "Seat Occupancy",
   },
 ] as const;
 
@@ -189,7 +195,6 @@ export interface PlannedFeature {
 /** Capabilities shown in the rail for the next phases. They stay disabled for now. */
 export const PLANNED_FEATURES: readonly PlannedFeature[] = [
   { name: "Person Waiting", icon: "timer" },
-  { name: "Seat Occupancy", icon: "armchair" },
   { name: "Loitering", icon: "walk" },
   { name: "Multiple Person", icon: "usersThree" },
   { name: "Intrusion", icon: "shield" },

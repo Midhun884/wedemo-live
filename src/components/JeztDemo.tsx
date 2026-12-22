@@ -33,6 +33,7 @@ import {
   PeopleCard,
   RecentEventsCard,
   RegionsCard,
+  SeatsCard,
 } from "./InsightCards";
 
 type Popover = "notifications" | "settings" | null;
@@ -73,6 +74,20 @@ export function JeztDemo() {
     savePendingPerson,
     cancelPendingRegistration,
     removeRegisteredPerson,
+    seatMode,
+    setSeatMode,
+    seatSeconds,
+    setSeatSeconds,
+    seats,
+    seatStatuses,
+    seatDrawing,
+    toggleSeatDrawing,
+    clearSeats,
+    removeSeat,
+    beginSeatDraft,
+    updateSeatDraft,
+    endSeatDraft,
+    cancelSeatDraft,
     stageRef,
     videoRef,
     canvasRef,
@@ -97,13 +112,23 @@ export function JeztDemo() {
       ? objectMode
       : activeFeature === "face"
         ? faceMode
-        : activeFeature === "roi" || activeFeature === "heatmap"
+        : activeFeature === "roi" ||
+            activeFeature === "heatmap" ||
+            activeFeature === "seat"
           ? "detect"
           : "pass";
   const activeModelStatus: ModelStatus =
     activeKind === null
       ? "ready"
       : modelStatus[activeKind === "face" ? "face" : "object"];
+
+  const seatAlerts = seatStatuses.filter((seat) => seat.alert);
+  const seatAlertText =
+    seatAlerts.length === 0
+      ? null
+      : seatAlerts.length === 1
+        ? (seatAlerts[0].alertMessage ?? "Seat alert")
+        : `${seatAlerts[0].alertMessage ?? "Seat alert"} (+${seatAlerts.length - 1} more)`;
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -172,6 +197,7 @@ export function JeztDemo() {
           modelStatus={modelStatus}
           roiModel={roiModel}
           healthStatus={health.status}
+          seatAlert={seatAlerts.length > 0}
           cameraMode={cameraMode}
           stats={stats}
           paused={paused}
@@ -429,9 +455,9 @@ export function JeztDemo() {
                 </h2>
                 <p className="mt-1 text-[13px] leading-[1.55] text-[#6B726B]">
                   Allow camera access, pick a capability on the left and use the
-                  mode tabs above the feed. Draw directly on the feed for ROI
-                  Detection, or open Camera Health to watch for a covered or
-                  moved camera. Everything runs locally in this browser.
+                  mode tabs above the feed. Draw directly on the feed to mark
+                  regions or seats, or open Camera Health to watch for a covered
+                  or moved camera. Everything runs locally in this browser.
                 </p>
               </div>
             </section>
@@ -448,6 +474,15 @@ export function JeztDemo() {
                 roisCount={rois.length}
                 faceEnrolling={faceEnrolling}
                 onCaptureFace={captureFaceAt}
+                seatDrawing={seatDrawing}
+                seatsCount={seats.length}
+                seatAlertText={seatAlertText}
+                onToggleSeatDrawing={toggleSeatDrawing}
+                onClearSeats={clearSeats}
+                beginSeatDraft={beginSeatDraft}
+                updateSeatDraft={updateSeatDraft}
+                endSeatDraft={endSeatDraft}
+                cancelSeatDraft={cancelSeatDraft}
                 onSelectObjectMode={setObjectMode}
                 onSelectFaceMode={setFaceMode}
                 onSelectRoiModel={setRoiModel}
@@ -484,6 +519,8 @@ export function JeztDemo() {
                   stats={stats}
                   enabledClassesCount={enabledClasses.length}
                   health={health}
+                  seatsCount={seats.length}
+                  seatStatuses={seatStatuses}
                 />
                 <RecentEventsCard events={events} />
                 {activeFeature === "object" ? (
@@ -520,6 +557,19 @@ export function JeztDemo() {
                     />
                   </div>
                 ) : null}
+                {activeFeature === "seat" ? (
+                  <div className="sm:col-span-2 xl:col-span-1">
+                    <SeatsCard
+                      seats={seats}
+                      seatStatuses={seatStatuses}
+                      seatMode={seatMode}
+                      seatSeconds={seatSeconds}
+                      onSetMode={setSeatMode}
+                      onSetSeconds={setSeatSeconds}
+                      onRemoveSeat={removeSeat}
+                    />
+                  </div>
+                ) : null}
               </div>
             </div>
 
@@ -534,6 +584,8 @@ export function JeztDemo() {
                 stats={stats}
                 streamInfo={streamInfo}
                 health={health}
+                seatMode={seatMode}
+                seatSeconds={seatSeconds}
               />
               {activeFeature === "health" ? (
                 <HealthStatusCard health={health} onReset={resetHealthBaseline} />
@@ -542,6 +594,8 @@ export function JeztDemo() {
                   activeFeature={activeFeature}
                   activeMode={activeMode}
                   roiModel={roiModel}
+                  seatMode={seatMode}
+                  seatSeconds={seatSeconds}
                   onResetHeatmap={resetHeatmap}
                 />
               )}

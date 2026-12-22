@@ -16,6 +16,7 @@ import {
   type RoiOverlay,
   type RoiRect,
   type SceneSnapshot,
+  type SeatOverlay,
 } from "@/lib/detection";
 import {
   captureFaceSignature,
@@ -48,6 +49,7 @@ import {
   decayHeat,
   paintHeatmapOverlay,
 } from "@/lib/heatmap";
+import { formatSeconds, type SeatRuleMode } from "@/lib/seat";
 import {
   BotSortTracker,
   formatTrackId,
@@ -68,6 +70,11 @@ const EVENT_COOLDOWN_MS = 12000;
 
 const MAX_ROIS = 8;
 const MIN_ROI_SIZE = 0.03;
+const MAX_SEATS = 6;
+const MIN_SEAT_SECONDS = 1;
+const MAX_SEAT_SECONDS = 600;
+/** Brief detection dropouts keep the same person seated and keep their timer. */
+const SEAT_OCCUPANT_GRACE_SECONDS = 0.8;
 
 const HEALTH_INTERVAL_MS = 250;
 const HEALTH_ALERT_SUSTAIN = 3;
@@ -125,6 +132,36 @@ export interface LatestFace {
   trackId: number;
   detection: TrackedDetection;
   rect: { x: number; y: number; w: number; h: number };
+}
+
+export interface SeatStatus {
+  id: number;
+  occupied: boolean;
+  trackId: number | null;
+  elapsed: number;
+  emptyElapsed: number;
+  alert: boolean;
+  alertMessage: string | null;
+}
+
+interface SeatRuntime {
+  occupantTrackId: number | null;
+  occupantElapsed: number;
+  emptyElapsed: number;
+  missingSeconds: number;
+  alertFired: boolean;
+  alertMessage: string | null;
+}
+
+function emptySeatRuntime(): SeatRuntime {
+  return {
+    occupantTrackId: null,
+    occupantElapsed: 0,
+    emptyElapsed: 0,
+    missingSeconds: 0,
+    alertFired: false,
+    alertMessage: null,
+  };
 }
 
 export type HealthStatus = "calibrating" | HealthRawStatus;
@@ -275,6 +312,21 @@ export interface VisionDemoController {
   cancelPendingRegistration: () => void;
   removeRegisteredPerson: (id: string) => void;
 
+  seatMode: SeatRuleMode;
+  setSeatMode: (mode: SeatRuleMode) => void;
+  seatSeconds: number;
+  setSeatSeconds: (seconds: number) => void;
+  seats: RoiRect[];
+  seatStatuses: SeatStatus[];
+  seatDrawing: boolean;
+  toggleSeatDrawing: () => void;
+  clearSeats: () => void;
+  removeSeat: (id: number) => void;
+  beginSeatDraft: (x: number, y: number) => void;
+  updateSeatDraft: (x: number, y: number) => void;
+  endSeatDraft: () => void;
+  cancelSeatDraft: () => void;
+
   stageRef: React.RefObject<HTMLDivElement | null>;
   videoRef: React.RefObject<HTMLVideoElement | null>;
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
@@ -313,6 +365,12 @@ export function useVisionDemo(): VisionDemoController {
   const [faceEnrolling, setFaceEnrollingState] = useState(false);
   const [pendingRegistration, setPendingRegistration] =
     useState<PendingFaceRegistration | null>(null);
+
+  const [seatMode, setSeatModeState] = useState<SeatRuleMode>("empty");
+  const [seatSeconds, setSeatSecondsState] = useState(10);
+  const [seats, setSeats] = useState<RoiRect[]>([]);
+  const [seatStatuses, setSeatStatuses] = useState<SeatStatus[]>([]);
+  const [seatDrawing, setSeatDrawingState] = useState(true);
 
   const [cameraMode, setCameraMode] = useState<CameraMode>("requesting");
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -371,6 +429,16 @@ export function useVisionDemo(): VisionDemoController {
   const heatGridRef = useRef<Float32Array>(createHeatGrid());
   const heatTimeRef = useRef(0);
 
+  const seatModeRef = useRef<SeatRuleMode>("empty");
+  const seatSecondsRef = useRef(10);
+  const seatsRef = useRef<RoiRect[]>([]);
+  const seatDrawingRef = useRef(true);
+  const seatDraftRef = useRef<RoiRect | null>(null);
+  const seatDraftStartRef = useRef<{ x: number; y: number } | null>(null);
+  const nextSeatIdRef = useRef(1);
+  const seatRuntimeRef = useRef<Map<number, SeatRuntime>>(new Map());
+  const seatTimeRef = useRef(0);
+
   const streamRef = useRef<MediaStream | null>(null);
   const cameraAttemptRef = useRef(0);
   const cameraPromptTimerRef = useRef<number | null>(null);
@@ -413,6 +481,34 @@ export function useVisionDemo(): VisionDemoController {
     latestFacesRef.current = [];
   }, []);
 
+  const publishSeatStatuses = useCallback(() => {
+    const runtimes = seatRuntimeRef.current;
+    setSeatStatuses(
+      seatsRef.current.map((seat) => {
+        const runtime = runtimes.get(seat.id);
+        return {
+          id: seat.id,
+          occupied: runtime?.occupantTrackId != null,
+          trackId: runtime?.occupantTrackId ?? null,
+          elapsed: runtime?.occupantElapsed ?? 0,
+          emptyElapsed: runtime?.emptyElapsed ?? 0,
+          alert: runtime?.alertFired ?? false,
+          alertMessage: runtime?.alertMessage ?? null,
+        };
+      }),
+    );
+  }, []);
+
+  const resetSeatRuntime = useCallback(() => {
+    const runtimes = seatRuntimeRef.current;
+    runtimes.clear();
+    for (const seat of seatsRef.current) {
+      runtimes.set(seat.id, emptySeatRuntime());
+    }
+    seatTimeRef.current = 0;
+    publishSeatStatuses();
+  }, [publishSeatStatuses]);
+
   const resetVisualState = useCallback(() => {
     eventCooldownRef.current.clear();
     statsFeatureRef.current = null;
@@ -422,9 +518,10 @@ export function useVisionDemo(): VisionDemoController {
     clearFaceTracking();
     heatGridRef.current.fill(0);
     heatTimeRef.current = 0;
+    resetSeatRuntime();
     paintRef.current();
     setStats(EMPTY_STATS);
-  }, [clearFaceTracking]);
+  }, [clearFaceTracking, resetSeatRuntime]);
 
   const stopStream = useCallback(() => {
     const stream = streamRef.current;
@@ -453,9 +550,10 @@ export function useVisionDemo(): VisionDemoController {
     clearFaceTracking();
     heatGridRef.current.fill(0);
     heatTimeRef.current = 0;
+    resetSeatRuntime();
     paintRef.current();
     setStats(EMPTY_STATS);
-  }, [clearFaceTracking]);
+  }, [clearFaceTracking, resetSeatRuntime]);
 
   const enableCamera = useCallback(() => {
     const attempt = ++cameraAttemptRef.current;
@@ -571,6 +669,7 @@ export function useVisionDemo(): VisionDemoController {
         fpsResetRef.current = true;
         objectTrackerRef.current?.reset();
         clearFaceTracking();
+        resetSeatRuntime();
         void video.play().catch(() => undefined);
       }
     }
@@ -578,7 +677,7 @@ export function useVisionDemo(): VisionDemoController {
     pushEvents([
       { tone: next ? "amber" : "green", text: next ? "Feed paused" : "Feed resumed" },
     ]);
-  }, [clearFaceTracking, pushEvents]);
+  }, [clearFaceTracking, pushEvents, resetSeatRuntime]);
 
   const setMirrorCamera = useCallback((value: boolean) => {
     mirrorCameraRef.current = value;
@@ -605,6 +704,14 @@ export function useVisionDemo(): VisionDemoController {
         roiDraftStartRef.current = null;
       }
 
+      if (feature === "seat") {
+        seatDraftRef.current = null;
+        seatDraftStartRef.current = null;
+      } else {
+        seatDraftRef.current = null;
+        seatDraftStartRef.current = null;
+      }
+
       if (feature !== "face") {
         faceEnrollingRef.current = false;
         setFaceEnrollingState(false);
@@ -627,9 +734,11 @@ export function useVisionDemo(): VisionDemoController {
               ? "Camera Health enabled"
               : feature === "heatmap"
                 ? "Heat Map enabled"
-                : feature === "face"
-                  ? "Face Detection enabled"
-                  : "Object Detection enabled";
+                : feature === "seat"
+                  ? "Seat Occupancy enabled"
+                  : feature === "face"
+                    ? "Face Detection enabled"
+                    : "Object Detection enabled";
       pushEvents([{ tone: "amber", text }]);
     },
     [pushEvents, resetVisualState],
@@ -786,6 +895,151 @@ export function useVisionDemo(): VisionDemoController {
     setStats(EMPTY_STATS);
     pushEvents([{ tone: "amber", text: "All ROIs cleared" }]);
   }, [clearFaceTracking, pushEvents]);
+
+  const toggleSeatDrawing = useCallback(() => {
+    const next = !seatDrawingRef.current;
+    seatDrawingRef.current = next;
+    setSeatDrawingState(next);
+    if (!next) {
+      seatDraftRef.current = null;
+      seatDraftStartRef.current = null;
+      paintRef.current();
+    }
+  }, []);
+
+  const beginSeatDraft = useCallback((x: number, y: number) => {
+    if (
+      activeFeatureRef.current !== "seat" ||
+      !seatDrawingRef.current ||
+      cameraModeRef.current !== "live"
+    ) {
+      return;
+    }
+    const sx = clamp01(x);
+    const sy = clamp01(y);
+    seatDraftStartRef.current = { x: sx, y: sy };
+    seatDraftRef.current = { id: 0, x: sx, y: sy, w: 0, h: 0 };
+    paintRef.current();
+  }, []);
+
+  const updateSeatDraft = useCallback((x: number, y: number) => {
+    const start = seatDraftStartRef.current;
+    if (!start || !seatDraftRef.current) return;
+    const cx = clamp01(x);
+    const cy = clamp01(y);
+    seatDraftRef.current = {
+      id: 0,
+      x: Math.min(start.x, cx),
+      y: Math.min(start.y, cy),
+      w: Math.abs(cx - start.x),
+      h: Math.abs(cy - start.y),
+    };
+    paintRef.current();
+  }, []);
+
+  const endSeatDraft = useCallback(() => {
+    const draft = seatDraftRef.current;
+    if (!draft) return;
+    seatDraftRef.current = null;
+    seatDraftStartRef.current = null;
+
+    if (draft.w < MIN_ROI_SIZE || draft.h < MIN_ROI_SIZE) {
+      paintRef.current();
+      return;
+    }
+
+    if (seatsRef.current.length >= MAX_SEATS) {
+      paintRef.current();
+      pushEvents([{ tone: "amber", text: `Seat limit reached (${MAX_SEATS})` }]);
+      return;
+    }
+
+    const id = nextSeatIdRef.current;
+    nextSeatIdRef.current += 1;
+    const next = [
+      ...seatsRef.current,
+      { id, x: draft.x, y: draft.y, w: draft.w, h: draft.h },
+    ];
+    seatsRef.current = next;
+    setSeats(next);
+    seatRuntimeRef.current.set(id, emptySeatRuntime());
+    seatTimeRef.current = 0;
+    publishSeatStatuses();
+    paintRef.current();
+    pushEvents([{ tone: "green", text: `Seat ${id} added` }]);
+  }, [publishSeatStatuses, pushEvents]);
+
+  const cancelSeatDraft = useCallback(() => {
+    seatDraftRef.current = null;
+    seatDraftStartRef.current = null;
+    paintRef.current();
+  }, []);
+
+  const removeSeat = useCallback(
+    (id: number) => {
+      const existing = seatsRef.current;
+      const next = existing.filter((seat) => seat.id !== id);
+      if (next.length === existing.length) return;
+      seatsRef.current = next;
+      setSeats(next);
+      seatRuntimeRef.current.delete(id);
+      seatTimeRef.current = 0;
+      publishSeatStatuses();
+      paintRef.current();
+      pushEvents([{ tone: "amber", text: `Seat ${id} removed` }]);
+    },
+    [publishSeatStatuses, pushEvents],
+  );
+
+  const clearSeats = useCallback(() => {
+    if (seatsRef.current.length === 0) return;
+    seatsRef.current = [];
+    setSeats([]);
+    seatRuntimeRef.current.clear();
+    seatDraftRef.current = null;
+    seatDraftStartRef.current = null;
+    nextSeatIdRef.current = 1;
+    seatTimeRef.current = 0;
+    publishSeatStatuses();
+    paintRef.current();
+    pushEvents([{ tone: "amber", text: "All seats cleared" }]);
+  }, [publishSeatStatuses, pushEvents]);
+
+  const setSeatMode = useCallback(
+    (mode: SeatRuleMode) => {
+      if (seatModeRef.current === mode) return;
+      seatModeRef.current = mode;
+      setSeatModeState(mode);
+      resetSeatRuntime();
+      paintRef.current();
+      pushEvents([
+        {
+          tone: "amber",
+          text:
+            mode === "occupied"
+              ? "Seat rule: alert when occupied"
+              : "Seat rule: alert when empty",
+        },
+      ]);
+    },
+    [pushEvents, resetSeatRuntime],
+  );
+
+  const setSeatSeconds = useCallback(
+    (seconds: number) => {
+      if (!Number.isFinite(seconds)) return;
+      const next = Math.max(
+        MIN_SEAT_SECONDS,
+        Math.min(MAX_SEAT_SECONDS, Math.round(seconds)),
+      );
+      if (next === seatSecondsRef.current) return;
+      seatSecondsRef.current = next;
+      setSeatSecondsState(next);
+      resetSeatRuntime();
+      paintRef.current();
+    },
+    [resetSeatRuntime],
+  );
 
   const resetHealthBaseline = useCallback(() => {
     healthPendingBaselineRef.current = true;
@@ -1189,6 +1443,37 @@ export function useVisionDemo(): VisionDemoController {
             }
           : null;
 
+      let seatOverlay: SeatOverlay | null = null;
+      if (feature === "seat") {
+        const runtimes = seatRuntimeRef.current;
+        const personTimers: Record<number, { seconds: number; alert: boolean }> =
+          {};
+        for (const runtime of runtimes.values()) {
+          if (runtime.occupantTrackId !== null) {
+            personTimers[runtime.occupantTrackId] = {
+              seconds: runtime.occupantElapsed,
+              alert: runtime.alertFired,
+            };
+          }
+        }
+        seatOverlay = {
+          seats: seatsRef.current.map((seat) => {
+            const runtime = runtimes.get(seat.id);
+            return {
+              ...seat,
+              alert: runtime?.alertFired ?? false,
+              occupied: runtime?.occupantTrackId != null,
+              occupantTrackId: runtime?.occupantTrackId ?? null,
+              elapsedSeconds: runtime?.occupantElapsed ?? 0,
+              emptyElapsed: runtime?.emptyElapsed ?? 0,
+            };
+          }),
+          draft: seatDraftRef.current,
+          mode: seatModeRef.current,
+          personTimers,
+        };
+      }
+
       drawScene(
         context,
         size.width,
@@ -1196,6 +1481,7 @@ export function useVisionDemo(): VisionDemoController {
         lastSceneRef.current,
         videoRef.current,
         roiOverlay,
+        seatOverlay,
       );
 
       if (activeFeatureRef.current === "heatmap") {
@@ -1390,6 +1676,179 @@ export function useVisionDemo(): VisionDemoController {
       return fresh;
     };
 
+    const updateSeats = (
+      tracked: TrackedDetection[],
+      video: HTMLVideoElement,
+      nowMs: number,
+    ) => {
+      const seatsNow = seatsRef.current;
+      const nowSeconds = nowMs / 1000;
+      const previous = seatTimeRef.current;
+      if (seatsNow.length === 0) {
+        seatTimeRef.current = nowSeconds;
+        return;
+      }
+      const dt =
+        previous > 0
+          ? Math.max(0, Math.min(0.25, nowSeconds - previous))
+          : 0;
+      seatTimeRef.current = nowSeconds;
+
+      const size = canvasSizeRef.current;
+      const mode = seatModeRef.current;
+      const threshold = seatSecondsRef.current;
+      const runtimes = seatRuntimeRef.current;
+      const events: Array<{ tone: EventTone; text: string }> = [];
+      let alertsChanged = false;
+
+      for (const id of [...runtimes.keys()]) {
+        if (!seatsNow.some((seat) => seat.id === id)) runtimes.delete(id);
+      }
+
+      for (const seat of seatsNow) {
+        let runtime = runtimes.get(seat.id);
+        if (!runtime) {
+          runtime = emptySeatRuntime();
+          runtimes.set(seat.id, runtime);
+        }
+
+        // A person counts as sitting in a seat when their box centre is inside
+        // it. The current occupant keeps the seat while their own track ID is
+        // still inside, so overlapping passers-by cannot steal the timer.
+        let occupant: { trackId: number; distance: number } | null = null;
+        if (size.width > 0 && size.height > 0) {
+          const currentId = runtime.occupantTrackId;
+          for (const detection of tracked) {
+            const bbox = detection.boundingBox;
+            if (!bbox || detection.trackId === undefined) continue;
+            const center = detectionCenterInDisplay(
+              bbox,
+              size.width,
+              size.height,
+              video.videoWidth,
+              video.videoHeight,
+              mirrorCameraRef.current,
+            );
+            if (
+              center.x < seat.x ||
+              center.x > seat.x + seat.w ||
+              center.y < seat.y ||
+              center.y > seat.y + seat.h
+            ) {
+              continue;
+            }
+            if (detection.trackId === currentId) {
+              occupant = { trackId: detection.trackId, distance: 0 };
+              break;
+            }
+            const distance = Math.hypot(
+              center.x - (seat.x + seat.w / 2),
+              center.y - (seat.y + seat.h / 2),
+            );
+            if (!occupant || distance < occupant.distance) {
+              occupant = { trackId: detection.trackId, distance };
+            }
+          }
+        }
+
+        if (mode === "occupied") {
+          runtime.emptyElapsed = 0;
+          if (occupant) {
+            runtime.missingSeconds = 0;
+            if (runtime.occupantTrackId !== occupant.trackId) {
+              const hadAlert = runtime.alertFired;
+              runtime.occupantTrackId = occupant.trackId;
+              runtime.occupantElapsed = 0;
+              runtime.alertFired = false;
+              runtime.alertMessage = null;
+              if (hadAlert) {
+                alertsChanged = true;
+                events.push({ tone: "green", text: `Seat ${seat.id} cleared` });
+              }
+              events.push({
+                tone: "green",
+                text: `Seat ${seat.id} occupied · ID ${formatTrackId(occupant.trackId)}`,
+              });
+            }
+            runtime.occupantElapsed += dt;
+            if (!runtime.alertFired && runtime.occupantElapsed >= threshold) {
+              runtime.alertFired = true;
+              runtime.alertMessage = `Seat ${seat.id} occupied ${formatSeconds(threshold)}`;
+              alertsChanged = true;
+              events.push({
+                tone: "red",
+                text: `Seat ${seat.id} occupied for ${formatSeconds(threshold)} · ID ${formatTrackId(occupant.trackId)}`,
+              });
+            }
+          } else if (runtime.occupantTrackId !== null) {
+            // Keep the same occupant through short detection dropouts.
+            runtime.missingSeconds += dt;
+            if (runtime.missingSeconds >= SEAT_OCCUPANT_GRACE_SECONDS) {
+              const hadAlert = runtime.alertFired;
+              runtime.occupantTrackId = null;
+              runtime.occupantElapsed = 0;
+              runtime.missingSeconds = 0;
+              runtime.alertFired = false;
+              runtime.alertMessage = null;
+              if (hadAlert) {
+                alertsChanged = true;
+                events.push({ tone: "green", text: `Seat ${seat.id} cleared` });
+              }
+            }
+          }
+        } else if (occupant) {
+          // Empty mode: a seated person clears the alert and starts their counter.
+          runtime.missingSeconds = 0;
+          if (runtime.occupantTrackId !== occupant.trackId) {
+            runtime.occupantTrackId = occupant.trackId;
+            runtime.occupantElapsed = 0;
+            runtime.emptyElapsed = 0;
+            if (runtime.alertFired) {
+              runtime.alertFired = false;
+              runtime.alertMessage = null;
+              alertsChanged = true;
+              events.push({
+                tone: "green",
+                text: `Seat ${seat.id} occupied — alert cleared`,
+              });
+            } else {
+              events.push({
+                tone: "green",
+                text: `Seat ${seat.id} occupied · ID ${formatTrackId(occupant.trackId)}`,
+              });
+            }
+          }
+          runtime.occupantElapsed += dt;
+          runtime.emptyElapsed = 0;
+        } else {
+          if (runtime.occupantTrackId !== null) {
+            // Keep the same occupant through short detection dropouts so the
+            // empty timer does not start on a single missed frame.
+            runtime.missingSeconds += dt;
+            if (runtime.missingSeconds < SEAT_OCCUPANT_GRACE_SECONDS) {
+              continue;
+            }
+            runtime.occupantTrackId = null;
+            runtime.occupantElapsed = 0;
+            runtime.missingSeconds = 0;
+          }
+          runtime.emptyElapsed += dt;
+          if (!runtime.alertFired && runtime.emptyElapsed >= threshold) {
+            runtime.alertFired = true;
+            runtime.alertMessage = `Seat ${seat.id} empty ${formatSeconds(threshold)}`;
+            alertsChanged = true;
+            events.push({
+              tone: "red",
+              text: `Seat ${seat.id} empty for ${formatSeconds(threshold)}`,
+            });
+          }
+        }
+      }
+
+      if (events.length > 0) pushEvents(events);
+      if (alertsChanged) publishSeatStatuses();
+    };
+
     const tick = (now: number) => {
       if (cancelled) return;
       animationFrame = requestAnimationFrame(tick);
@@ -1463,6 +1922,14 @@ export function useVisionDemo(): VisionDemoController {
         targets = allDetections.filter(
           (detection) => detection.categories[0]?.categoryName === "person",
         );
+      } else if (feature === "seat") {
+        // Seat Occupancy tracks people only, so each seat stays bound to one ID.
+        const persons = allDetections.filter(
+          (detection) => detection.categories[0]?.categoryName === "person",
+        );
+        const tracked = getTracker().update(persons, now / 1000);
+        targets = tracked;
+        newTrackEvents = collectNewTrackEvents(tracked);
       } else if (feature === "roi") {
         const activeRois = roisRef.current;
         const size = canvasSizeRef.current;
@@ -1558,6 +2025,18 @@ export function useVisionDemo(): VisionDemoController {
 
         latestFacesRef.current = [];
         lastSceneRef.current = null;
+        paintRef.current();
+      } else if (feature === "seat") {
+        updateSeats(targets as TrackedDetection[], video, now);
+        latestFacesRef.current = [];
+        lastSceneRef.current = {
+          feature: "object",
+          mode: "detect",
+          detections: targets,
+          sourceWidth: video.videoWidth,
+          sourceHeight: video.videoHeight,
+          mirrored: mirrorCameraRef.current,
+        };
         paintRef.current();
       } else {
         // Face tracks get stable IDs. A track is matched against registered
@@ -1686,6 +2165,7 @@ export function useVisionDemo(): VisionDemoController {
         statsFeatureRef.current = feature;
         const nextStats = buildStats(feature, kind, targets, latency, currentFps);
         setStats(nextStats);
+        if (feature === "seat") publishSeatStatuses();
 
         // Event feed for aggregate / face detections. Object Detect and ROI
         // object tracking publish "tracked · ID" events when new tracks appear.
@@ -1731,7 +2211,7 @@ export function useVisionDemo(): VisionDemoController {
       cancelled = true;
       cancelAnimationFrame(animationFrame);
     };
-  }, [pushEvents]);
+  }, [publishSeatStatuses, pushEvents]);
 
   return {
     activeFeature,
@@ -1763,6 +2243,20 @@ export function useVisionDemo(): VisionDemoController {
     savePendingPerson,
     cancelPendingRegistration,
     removeRegisteredPerson,
+    seatMode,
+    setSeatMode,
+    seatSeconds,
+    setSeatSeconds,
+    seats,
+    seatStatuses,
+    seatDrawing,
+    toggleSeatDrawing,
+    clearSeats,
+    removeSeat,
+    beginSeatDraft,
+    updateSeatDraft,
+    endSeatDraft,
+    cancelSeatDraft,
     health,
     resetHealthBaseline,
     stageRef,

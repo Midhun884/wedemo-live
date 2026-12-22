@@ -17,8 +17,10 @@ import type {
   ModelStatus,
   PendingFaceRegistration,
   RegisteredPerson,
+  SeatStatus,
   StreamInfo,
 } from "@/hooks/useVisionDemo";
+import { formatSeconds, type SeatRuleMode } from "@/lib/seat";
 import type { RoiRect } from "@/lib/detection";
 import {
   CLASS_OPTIONS,
@@ -84,6 +86,8 @@ export function LiveDetectionsCard({
   stats,
   enabledClassesCount,
   health,
+  seatsCount,
+  seatStatuses,
 }: {
   activeFeature: FeatureId;
   activeMode: ActiveMode;
@@ -94,6 +98,8 @@ export function LiveDetectionsCard({
   stats: DemoStats;
   enabledClassesCount: number;
   health: HealthState;
+  seatsCount: number;
+  seatStatuses: SeatStatus[];
 }) {
   if (activeFeature === "live") {
     const ready = isReady(activeFeature, cameraMode, modelStatus, stats);
@@ -130,6 +136,43 @@ export function LiveDetectionsCard({
         </h2>
         <p className="mt-3.5 text-[36px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
           {count ?? "—"}
+        </p>
+        <p className="mt-2 text-[13px] leading-[1.45] text-[#6B726B]">
+          {summary}
+        </p>
+      </section>
+    );
+  }
+
+  if (activeFeature === "seat") {
+    const ready = isReady(activeFeature, cameraMode, modelStatus, stats);
+    const hasSeats = seatsCount > 0;
+    const occupiedCount = seatStatuses.filter((seat) => seat.occupied).length;
+    const alertCount = seatStatuses.filter((seat) => seat.alert).length;
+    const summary = !ready
+      ? waitingLabel(activeFeature, cameraMode, modelStatus)
+      : !hasSeats
+        ? "Draw a seat to start monitoring"
+        : alertCount > 0
+          ? `${alertCount} seat ${alertCount === 1 ? "alert" : "alerts"} · ${occupiedCount} of ${seatsCount} occupied`
+          : `${occupiedCount} of ${seatsCount} seats occupied`;
+
+    return (
+      <section aria-label="Seat occupancy" className={CARD}>
+        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+          Seat occupancy
+        </h2>
+        <p
+          className={`mt-3.5 text-[36px] font-semibold leading-none tracking-[-0.02em] tabular-nums ${
+            ready && alertCount > 0 ? "text-[#B42318]" : "text-[#1A1D1A]"
+          }`}
+        >
+          {ready && hasSeats ? occupiedCount : "—"}
+          {ready && hasSeats ? (
+            <span className="ml-1.5 text-[18px] font-medium tracking-normal text-[#8A918A]">
+              / {seatsCount}
+            </span>
+          ) : null}
         </p>
         <p className="mt-2 text-[13px] leading-[1.45] text-[#6B726B]">
           {summary}
@@ -427,6 +470,158 @@ export function RegionsCard({
   );
 }
 
+export function SeatsCard({
+  seats,
+  seatStatuses,
+  seatMode,
+  seatSeconds,
+  onSetMode,
+  onSetSeconds,
+  onRemoveSeat,
+}: {
+  seats: RoiRect[];
+  seatStatuses: SeatStatus[];
+  seatMode: SeatRuleMode;
+  seatSeconds: number;
+  onSetMode: (mode: SeatRuleMode) => void;
+  onSetSeconds: (seconds: number) => void;
+  onRemoveSeat: (id: number) => void;
+}) {
+  return (
+    <section aria-label="Seats" className={`${CARD} flex flex-col`}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+          Seats
+        </h2>
+        <span className="whitespace-nowrap text-[11.5px] text-[#858C85]">
+          {seats.length} of 6
+        </span>
+      </div>
+
+      <div className="mt-3">
+        <span className="text-[12px] font-medium text-[#5C635C]">
+          Alert when
+        </span>
+        <div
+          role="group"
+          aria-label="Seat alert condition"
+          className="mt-1.5 inline-flex w-full items-center gap-0.5 rounded-[9px] border border-[#E3E7E1] bg-[#F1F3EF] p-0.5"
+        >
+          {(["empty", "occupied"] as const).map((mode) => {
+            const selected = seatMode === mode;
+            return (
+              <button
+                key={mode}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => onSetMode(mode)}
+                className={`inline-flex h-8 flex-1 items-center justify-center rounded-[7px] px-3 text-[12.5px] capitalize transition-colors duration-150 ${
+                  selected
+                    ? "bg-white font-medium text-[#1B1F1B] shadow-[0_1px_2px_rgba(20,28,20,0.08)]"
+                    : "text-[#6B726B] hover:text-[#1B1F1B]"
+                }`}
+              >
+                {mode}
+              </button>
+            );
+          })}
+        </div>
+        <p className="mt-2 text-[12px] leading-relaxed text-[#858C85]">
+          {seatMode === "empty"
+            ? "Alerts when no person is detected in a marked seat for the set time."
+            : "Alerts when the same track ID stays in a marked seat for the set time."}
+        </p>
+
+        <label className="mt-3 flex items-center justify-between gap-3">
+          <span className="text-[12px] font-medium text-[#5C635C]">
+            After
+          </span>
+          <span className="inline-flex items-center gap-2">
+            <input
+              type="number"
+              min={1}
+              max={600}
+              step={1}
+              value={seatSeconds}
+              onChange={(event) => onSetSeconds(Number(event.target.value))}
+              aria-label="Seat alert seconds"
+              className="h-9 w-20 rounded-[8px] border border-[#DDE2DC] bg-white text-center text-[13px] tabular-nums text-[#1B1F1B] focus:border-[#9BC985] focus:outline-none focus:ring-2 focus:ring-[#6CC63B]/20"
+            />
+            <span className="text-[12.5px] text-[#6B726B]">seconds</span>
+          </span>
+        </label>
+      </div>
+
+      {seats.length === 0 ? (
+        <p className="mt-3 text-[13px] leading-[1.55] text-[#6B726B]">
+          No seats marked yet. Use Draw seat above the feed, then drag over
+          each place a person can sit.
+        </p>
+      ) : (
+        <ul className="mt-3 flex flex-col gap-1.5">
+          {seats.map((seat) => {
+            const status = seatStatuses.find((item) => item.id === seat.id);
+            const alert = status?.alert ?? false;
+            const occupied = status?.occupied ?? false;
+            const statusText = alert
+              ? seatMode === "empty"
+                ? `Alert · empty ${formatSeconds(status?.emptyElapsed ?? 0)}`
+                : `Alert · seated ${formatSeconds(status?.elapsed ?? 0)}`
+              : occupied
+                ? `Occupied · ${formatSeconds(status?.elapsed ?? 0)}`
+                : seatMode === "empty"
+                  ? `Empty · ${formatSeconds(status?.emptyElapsed ?? 0)}`
+                  : "Empty";
+            return (
+              <li
+                key={seat.id}
+                className={`flex items-center gap-2 rounded-[8px] border px-2.5 py-2 ${
+                  alert
+                    ? "border-[#F1C7C2] bg-[#FDF1EF]"
+                    : "border-[#E3E7E1] bg-[#F8F9F7]"
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`h-2.5 w-2.5 shrink-0 rounded-[3px] ${
+                    alert ? "bg-[#E5484D]" : "bg-[#F59E0B]"
+                  }`}
+                />
+                <span className="text-[13px] font-medium text-[#2B302B]">
+                  Seat {seat.id}
+                </span>
+                <span
+                  className={`ml-auto whitespace-nowrap text-[11.5px] tabular-nums ${
+                    alert
+                      ? "font-medium text-[#B42318]"
+                      : "text-[#6B726B]"
+                  }`}
+                >
+                  {statusText}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onRemoveSeat(seat.id)}
+                  aria-label={`Remove seat ${seat.id}`}
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[#6B726B] transition-colors duration-150 hover:bg-white hover:text-[#1B1F1B]"
+                >
+                  <X size={14} weight="bold" aria-hidden="true" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      <p className="mt-3 text-[12px] leading-relaxed text-[#858C85]">
+        A person counts as sitting when their box centre is inside a marked
+        seat. A live counter sits above each seated person&apos;s box and keeps
+        running through brief detection dropouts.
+      </p>
+    </section>
+  );
+}
+
 function RegistrationForm({
   pending,
   onCreate,
@@ -610,6 +805,8 @@ export function FrameCountCard({
   stats,
   streamInfo,
   health,
+  seatMode,
+  seatSeconds,
 }: {
   activeFeature: FeatureId;
   activeMode: ActiveMode;
@@ -620,8 +817,41 @@ export function FrameCountCard({
   stats: DemoStats;
   streamInfo: StreamInfo | null;
   health: HealthState;
+  seatMode: SeatRuleMode;
+  seatSeconds: number;
 }) {
   const ready = isReady(activeFeature, cameraMode, modelStatus, stats);
+
+  if (activeFeature === "seat") {
+    return (
+      <section aria-label="Time rule" className={`${CARD} flex flex-col`}>
+        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+          Time rule
+        </h2>
+
+        <p className="mt-4 text-[34px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
+          {formatSeconds(seatSeconds)}
+        </p>
+
+        <div
+          className="mt-4 h-2 w-full overflow-hidden rounded-full bg-[#E9ECE7]"
+          role="img"
+          aria-label={`Seat alert after ${formatSeconds(seatSeconds)}`}
+        >
+          <div
+            className="h-full origin-left rounded-full bg-[#67C23A]"
+            style={{ transform: "scaleX(1)" }}
+          />
+        </div>
+
+        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#6B726B]">
+          {seatMode === "occupied"
+            ? "Alert when the same person stays this long"
+            : "Alert when a seat stays empty this long"}
+        </p>
+      </section>
+    );
+  }
 
   if (activeFeature === "heatmap") {
     const count = ready ? stats.count : null;
@@ -850,11 +1080,15 @@ export function ActiveModeCard({
   activeFeature,
   activeMode,
   roiModel,
+  seatMode,
+  seatSeconds,
   onResetHeatmap,
 }: {
   activeFeature: FeatureId;
   activeMode: ActiveMode;
   roiModel: RoiModel;
+  seatMode?: SeatRuleMode;
+  seatSeconds?: number;
   onResetHeatmap?: () => void;
 }) {
   let title: string;
@@ -864,6 +1098,12 @@ export function ActiveModeCard({
     title = "Pass-through";
     description =
       "Live Feed shows the unmodified webcam stream, with no detection and no overlays.";
+  } else if (activeFeature === "seat") {
+    title = "Seat occupancy";
+    description =
+      seatMode === "empty"
+        ? `Alerts when a marked seat has no person inside for ${formatSeconds(seatSeconds ?? 0)} or longer.`
+        : `Alerts when the same track ID stays inside a marked seat for ${formatSeconds(seatSeconds ?? 0)} or longer.`;
   } else if (activeFeature === "heatmap") {
     title = "Person heat map";
     description =

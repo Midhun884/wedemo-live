@@ -7,6 +7,7 @@ import {
   type RefObject,
 } from "react";
 import {
+  Armchair,
   ArrowClockwise,
   CircleNotch,
   Pause,
@@ -50,6 +51,15 @@ interface CameraCardProps {
   roisCount: number;
   faceEnrolling: boolean;
   onCaptureFace: (nx: number, ny: number) => void;
+  seatDrawing: boolean;
+  seatsCount: number;
+  seatAlertText: string | null;
+  onToggleSeatDrawing: () => void;
+  onClearSeats: () => void;
+  beginSeatDraft: (x: number, y: number) => void;
+  updateSeatDraft: (x: number, y: number) => void;
+  endSeatDraft: () => void;
+  cancelSeatDraft: () => void;
   onSelectObjectMode: (mode: ObjectMode) => void;
   onSelectFaceMode: (mode: FaceMode) => void;
   onSelectRoiModel: (model: RoiModel) => void;
@@ -182,6 +192,15 @@ export function CameraCard({
   roisCount,
   faceEnrolling,
   onCaptureFace,
+  seatDrawing,
+  seatsCount,
+  seatAlertText,
+  onToggleSeatDrawing,
+  onClearSeats,
+  beginSeatDraft,
+  updateSeatDraft,
+  endSeatDraft,
+  cancelSeatDraft,
   onSelectObjectMode,
   onSelectFaceMode,
   onSelectRoiModel,
@@ -311,35 +330,51 @@ export function CameraCard({
     isLive &&
     !paused &&
     overlay === null;
+  const seatInteractive =
+    activeFeature === "seat" &&
+    seatDrawing &&
+    isLive &&
+    !paused &&
+    overlay === null;
+  const showSeatAlert =
+    activeFeature === "seat" &&
+    isLive &&
+    !paused &&
+    overlay === null &&
+    Boolean(seatAlertText);
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!roiInteractive) return;
+    if (!roiInteractive && !seatInteractive) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     const point = pointInViewport(event, event.currentTarget);
-    beginRoiDraft(point.x, point.y);
+    if (roiInteractive) beginRoiDraft(point.x, point.y);
+    else beginSeatDraft(point.x, point.y);
   };
 
   const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!roiInteractive) return;
+    if (!roiInteractive && !seatInteractive) return;
     const point = pointInViewport(event, event.currentTarget);
-    updateRoiDraft(point.x, point.y);
+    if (roiInteractive) updateRoiDraft(point.x, point.y);
+    else updateSeatDraft(point.x, point.y);
   };
 
   const handlePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!roiInteractive) return;
+    if (!roiInteractive && !seatInteractive) return;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
-    endRoiDraft();
+    if (roiInteractive) endRoiDraft();
+    else endSeatDraft();
   };
 
   const handlePointerCancel = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!roiInteractive) return;
+    if (!roiInteractive && !seatInteractive) return;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
-    cancelRoiDraft();
+    if (roiInteractive) cancelRoiDraft();
+    else cancelSeatDraft();
   };
 
   const handleStageClick = (event: ReactMouseEvent<HTMLDivElement>) => {
@@ -455,6 +490,38 @@ export function CameraCard({
         </div>
       ) : null}
 
+      {activeFeature === "seat" ? (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <span className="hidden text-[12.5px] leading-none text-[#6B726B] sm:inline">
+            Mark each seat on the feed, then set the rule in Seats
+          </span>
+          <div className="ml-auto flex items-center gap-2">
+            <button
+              type="button"
+              aria-pressed={seatDrawing}
+              onClick={onToggleSeatDrawing}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-[8px] border px-3 text-[12.5px] font-medium transition-colors duration-150 ${
+                seatDrawing
+                  ? "border-[#1D201D] bg-[#1D201D] text-white hover:bg-[#2B2F2B]"
+                  : "border-[#DDE2DC] bg-white text-[#2A2F2A] hover:bg-[#F1F3EF]"
+              }`}
+            >
+              <Armchair size={14} weight="bold" aria-hidden="true" />
+              {seatDrawing ? "Done drawing" : "Draw seat"}
+            </button>
+            <button
+              type="button"
+              onClick={onClearSeats}
+              disabled={seatsCount === 0}
+              className="inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-[#DDE2DC] bg-white px-3 text-[12.5px] font-medium text-[#4A514A] transition-colors duration-150 hover:bg-[#F1F3EF] disabled:cursor-default disabled:opacity-45"
+            >
+              <Trash size={14} aria-hidden="true" />
+              Clear
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       <div className="flex flex-1 items-center">
         <div
           ref={stageRef}
@@ -463,11 +530,15 @@ export function CameraCard({
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerCancel}
           onClick={handleStageClick}
-          style={roiInteractive ? { touchAction: "none" } : undefined}
+          style={
+            roiInteractive || seatInteractive
+              ? { touchAction: "none" }
+              : undefined
+          }
           className={`relative w-full overflow-hidden rounded-[10px] bg-[#E9ECE7] ${
             activeFeature === "object" ? "aspect-[4/3]" : "aspect-video"
           } ${
-            roiInteractive || faceEnrollActive
+            roiInteractive || seatInteractive || faceEnrollActive
               ? "cursor-crosshair select-none"
               : ""
           }`}
@@ -510,6 +581,30 @@ export function CameraCard({
             <div className="pointer-events-none absolute left-3 top-3 z-20 inline-flex items-center gap-2 rounded-[8px] border border-[#F1E0BC] bg-[#FEF8EA]/97 px-3 py-2 text-[12.5px] font-medium leading-none text-[#8A5A12] shadow-[0_2px_6px_rgba(20,28,20,0.08)]">
               <ScanSmiley size={14} weight="bold" aria-hidden="true" />
               Click a face in the feed to register
+            </div>
+          ) : null}
+
+          {seatInteractive && seatsCount === 0 && !overlay ? (
+            <div className="pointer-events-none absolute left-3 top-3 z-20 inline-flex items-center gap-2 rounded-[8px] border border-[#F1E0BC] bg-[#FEF8EA]/97 px-3 py-2 text-[12.5px] font-medium leading-none text-[#8A5A12] shadow-[0_2px_6px_rgba(20,28,20,0.08)]">
+              <Armchair size={14} weight="bold" aria-hidden="true" />
+              Drag over a seat to mark it
+            </div>
+          ) : null}
+
+          {showSeatAlert ? (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-[15] bg-[#E5484D]/[0.07] shadow-[inset_0_0_0_2px_rgba(229,72,77,0.5)]"
+            />
+          ) : null}
+
+          {showSeatAlert && seatAlertText ? (
+            <div
+              role="alert"
+              className="pointer-events-none absolute left-3 top-3 z-20 inline-flex items-center gap-2 rounded-[8px] border border-[#F1C7C2] bg-[#FDF1EF]/97 px-3 py-2 text-[13px] font-semibold leading-none text-[#A1281D] shadow-[0_2px_8px_rgba(20,28,20,0.10)]"
+            >
+              <WarningCircle size={16} weight="fill" aria-hidden="true" />
+              {seatAlertText}
             </div>
           ) : null}
 

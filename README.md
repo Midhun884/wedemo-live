@@ -93,13 +93,31 @@ Details:
 - Track IDs and name bindings restart when you switch section or mode, pause/resume, or clear regions. Registered people remain.
 - Recognition events appear in Recent events as `Meera recognized · ID 04`; registration and removal log `Face registered: Meera` / `Person removed: Meera`.
 
+### Seat Occupancy
+
+A working section for monitoring marked places where people sit, with two rules in the **Seats** card under Recent events:
+
+- **Empty** (default) — alerts when no person is detected in a marked seat for the set number of seconds. This covers "alert me if the seat is left unattended".
+- **Occupied** — alerts when the **same track ID** stays in a marked seat for the set number of seconds. This is the reverse rule: alert as soon as a person is detected sitting there for that long.
+
+How it works:
+
+1. Open **Seat Occupancy**. **Done drawing** is on by default; drag on the feed to mark a seat (up to 6). Each seat is a dashed amber region labelled `Seat 1`, `Seat 2`, ….
+2. Pick **Empty** or **Occupied** under **Alert when**, and type the number of **seconds** (1–600).
+3. A person counts as sitting in a seat when their bounding-box **centre** is inside the marked region. Only people are tracked. The seat stays bound to the same track ID: overlapping passers-by cannot take over an occupied seat, and a brief 0.8 s detection dropout keeps the occupant and their timer instead of restarting it.
+4. A live counter chip sits **above each seated person's box** (above their `Person · ID 01` label) and counts how long that track has been in the seat. When the alert fires, the chip turns red and reads `ALERT 10s`.
+5. Alerts also switch the seat region, its label, the banner inside the feed (`Seat 1 occupied 10s` or `Seat 1 empty 10s`), the feed border, the sidebar dot, the **Seat occupancy** count card and the Recent events entry to red.
+6. When a person returns to an empty seat (or a new track ID takes an occupied seat) the alert clears and logs `Seat 1 occupied — alert cleared` / `Seat 1 cleared`.
+
+The **Seats** card lists every marked seat as `Empty · 0:05`, `Occupied · 0:12` or `Alert · empty 0:10` and has a remove button for each one. **Clear** above the feed removes all seats. Seat countdowns reset when the rule, the seconds value, the section, pause/resume, or the seats change.
+
 ### Dashboard cards
 
 - **Live detections / Live stream / Camera health / Live heat map** — count and breakdown for detection sections, a stream summary for Live Feed, the current Normal / Covered / Moved state for Camera Health, or the number of people feeding the heat map.
 - **Recent events** — a live log of detections, tracked IDs, face registration/recognition, ROI changes, heat resets, cover/movement alerts, feature switches, mode changes, and pause/resume actions.
-- **Stream quality / Health score / People count / Face count / People in frame** — adapts to the active section. For Live Feed it shows the real camera resolution (for example `720p`); for Camera Health it shows a 0–100 health score; for Heat Map it counts people feeding the overlay.
-- **Active mode / Camera health** — describes the selected feed mode in plain language, or the camera-health state with a Reset baseline action. Heat Map also shows the ramp legend and a Reset heat action.
-- **Classes** (Object Detection), **Regions** (ROI Detection) and **People** (Face Detection) — contextual cards in the right column under Recent events.
+- **Stream quality / Health score / People count / Face count / People in frame / Seat occupancy / Time rule** — adapts to the active section. For Live Feed it shows the real camera resolution (for example `720p`); for Camera Health it shows a 0–100 health score; for Heat Map it counts people feeding the overlay; for Seat Occupancy it shows occupied / total seats and the seconds rule.
+- **Active mode / Camera health** — describes the selected feed mode in plain language, or the camera-health state with a Reset baseline action. Heat Map also shows the ramp legend and a Reset heat action. Seat Occupancy describes the active seat rule.
+- **Classes** (Object Detection), **Regions** (ROI Detection), **People** (Face Detection) and **Seats** (Seat Occupancy) — contextual cards in the right column under Recent events.
 - **Processing** — local processing summary, measured latency, stable ID tracking row for object sections, and heuristic analysis row for Camera Health.
 - **Local processing** — Pause / Resume feed, local frame rate, and Collapse sidebar.
 
@@ -114,7 +132,7 @@ Details:
 
 The left rail lists the remaining capabilities under **Later**. They are visibly disabled and are not wired to detection yet:
 
-Person Waiting, Seat Occupancy, Loitering, Multiple Person, Intrusion, Missing Object, Visitor Count, Heat Maps, Head Count, Staff Missing from Designated Area, Attendance, DeepSORT Tracking, Blacklist, Helmet & Mask.
+Person Waiting, Loitering, Multiple Person, Intrusion, Missing Object, Visitor Count, Heat Maps, Head Count, Staff Missing from Designated Area, Attendance, DeepSORT Tracking, Blacklist, Helmet & Mask.
 
 ## Privacy
 
@@ -181,17 +199,18 @@ src/
     page.tsx             renders the client demo shell
   components/
     JeztDemo.tsx         app shell, top bar, responsive sidebar drawer, popovers
-    AppSidebar.tsx       logo, Live Feed / Object / Face / ROI / Camera Health / Heat Map, Later list, processing card
-    CameraCard.tsx       live header, feed-mode tabs, ROI toolbar, face-register click target, health + heat HUDs
-    InsightCards.tsx     detections, events, classes, regions, people, counts, health, heat, active mode, processing
+    AppSidebar.tsx       logo, Live Feed / Object / Face / ROI / Camera Health / Heat Map / Seat Occupancy, Later list, processing card
+    CameraCard.tsx       live header, feed-mode tabs, ROI + seat toolbar, face-register click target, health / heat / seat HUDs
+    InsightCards.tsx     detections, events, classes, regions, people, seats, counts, health, heat, active mode, processing
   hooks/
-    useVisionDemo.ts     camera, detection, classes, modes, ROI, tracking, face registration/recognition, health, heat
+    useVisionDemo.ts     camera, detection, classes, modes, ROI, seat occupancy, tracking, face registration/recognition, health, heat
   lib/
-    detection.ts         canvas overlays, count boxes, blur / pixelate / empty, ROI + named face labels
+    detection.ts         canvas overlays, count boxes, blur / pixelate / empty, ROI, seat zones, seated-person dwell counters, named face labels
     tracker.ts           motion tracker (two-stage association, Hungarian assignment, miss buffer)
     faceSignature.ts     upright 64x64 face crop, luminance + colour descriptor and cosine similarity
     health.ts            edge count, brightness, scene delta and cover/move heuristics
     heatmap.ts           96x64 person-centroid heat grid, dwell accumulation, cooling and thermal overlay
+    seat.ts              seat rule types and seconds formatting
     features.ts          live features, sub-menu modes, ROI detection types, class list, planned capabilities
 public/
   .nojekyll              keeps GitHub Pages from processing the export
@@ -202,7 +221,7 @@ The favicon in `src/app/icon.png` is derived from the supplied JEZT mark.
 ## Notes on the UI
 
 - The layout follows the supplied light dashboard reference: white cards on a pale grey-green surface, a single green accent, line icons, and a 240px rail.
-- A short **Live AI camera demo** panel above the dashboard explains what the page does and how to use it: allow camera access, pick a capability on the left, use the mode tabs above the feed, draw regions for ROI Detection, and open Camera Health for cover or movement alerts.
+- A short **Live AI camera demo** panel above the dashboard explains what the page does and how to use it: allow camera access, pick a capability on the left, use the mode tabs above the feed, draw regions or seats on the feed, and open Camera Health for cover or movement alerts.
 - The capability rail is a drawer below 1024px and a static rail above it.
 - Typography: Sora for the wordmark, IBM Plex Sans for interface text, JetBrains Mono for timecode and event timestamps.
 - Confidence percentages are intentionally not shown anywhere in the interface.
