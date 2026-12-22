@@ -32,7 +32,7 @@ import type {
   HealthStatus,
   ModelStatus,
 } from "@/hooks/useVisionDemo";
-import { BRAND_LOGO_SRC } from "@/lib/brand";
+import { AnimatedJeztLogo } from "./AnimatedJeztLogo";
 import {
   FEATURE_GROUPS,
   PLANNED_FEATURES,
@@ -205,7 +205,7 @@ export function AppSidebar({
         type="button"
         onClick={() => onSelect(feature.id)}
         aria-current={active ? "page" : undefined}
-        className={`flex min-h-[40px] w-full items-center gap-2.5 rounded-full px-4 py-2 text-left text-[13px] transition-all duration-150 lg:min-h-[36px] lg:py-1 ${
+        className={`flex min-h-[40px] w-full items-center gap-2.5 rounded-full px-4 py-2 text-left text-[13px] transition-all duration-150 lg:min-h-[35px] lg:py-0.5 ${
           active
             ? "bg-[#0B0B0C] font-medium text-white shadow-[0_16px_30px_-16px_rgba(0,0,0,0.85)]"
             : "text-[#54545c] hover:bg-white/70 hover:text-[#0B0B0C]"
@@ -235,15 +235,9 @@ export function AppSidebar({
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
-      {/* Brand */}
-      <div className="flex h-[70px] shrink-0 items-center px-5">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={BRAND_LOGO_SRC}
-          alt="JEZT Technologies"
-          draggable={false}
-          className="h-auto w-full max-w-[200px] select-none object-contain"
-        />
+      {/* Brand: animated JEZT Technologies vector logo, looping */}
+      <div className="flex h-[68px] shrink-0 items-center px-5">
+        <AnimatedJeztLogo className="w-full max-w-[196px] select-none" />
       </div>
 
       {/* Capabilities */}
@@ -261,7 +255,7 @@ export function AppSidebar({
           <div key={group.id} className="mb-0.5">
             <div
               className={`mb-0.5 flex items-center gap-2 px-4 ${
-                groupIndex === 0 ? "mt-1" : "mt-2"
+                groupIndex === 0 ? "mt-0.5" : "mt-1.5"
               }`}
             >
               <span className="text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[#8e8e97]">

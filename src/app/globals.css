@@ -352,6 +352,20 @@ canvas {
   border-radius: 9999px;
 }
 
+/* Animated vector logo in the sidebar brand: fill the width, keep the SVG
+   viewBox ratio and let the wake-up animation move freely. */
+.animated-logo {
+  display: block;
+  width: 100%;
+}
+
+.animated-logo svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
 /* Thin, light-weight display numbers inside stat cards. */
 .glass-ui .glass-stat {
   font-weight: 300;

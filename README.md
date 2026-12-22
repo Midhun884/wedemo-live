@@ -283,7 +283,8 @@ src/
     page.tsx             renders the client demo shell
   components/
     JeztDemo.tsx         app shell, top bar, responsive sidebar drawer, popovers
-    AppSidebar.tsx       logo, working capabilities, alert dots, Later list, processing card
+    AppSidebar.tsx       animated logo, working capabilities, alert dots, Later list, processing card
+    AnimatedJeztLogo.tsx inline vector logo with the looping wake-up intro animation (Web Animations API)
     CameraCard.tsx       live header, feed-mode tabs, ROI / seat / polygon toolbars, face capture click, blacklist + alert HUDs
     InsightCards.tsx     detections, events, classes, regions, people, blacklist, captured faces, photo search, attendance + chart, seats, waiting, intrusion, staff, counts, active mode, processing
   hooks/
@@ -300,7 +301,8 @@ src/
     seat.ts              seat rule types and seconds formatting
     features.ts          live features, feature groups, sub-menu modes, ROI detection types, class list, planned capabilities
     guide.ts             per-feature dynamic guide copy shown in the panel above the dashboard
-    brand.ts             base-path aware URLs for the JEZT Technologies logo assets
+    brand.ts             base-path aware URLs for the static JEZT Technologies logo assets
+    jeztLogoSvg.ts       editable vector logo markup with IDs used by the animation
 public/
   .nojekyll              keeps GitHub Pages from processing the export
   jezt-logo.png          full JEZT Technologies lockup (icon + JEZT + TECHNOLOGIES), transparent
@@ -314,7 +316,8 @@ The favicon in `src/app/icon.png` is derived from the supplied JEZT mark.
 
 - The UI uses a **classy glass** design: a silver-grey gradient backdrop with soft blurred glass blobs, a floating frosted-glass app shell with 36px rounded corners, a floating frosted sidebar rail, translucent white glass cards (28–30px radii, inner highlights and soft shadows) and dark glossy tiles for the top-right status card and bottom-left metric card.
 - Buttons, nav items, mode tabs, inputs and file-upload controls are fully rounded pills; the active nav item and active mode tab are solid black pills. Headings use Sora with light-weight large numbers, monochrome line icons, and status colours (green / amber / red) are kept only for live alerts and recognition states.
-- The **JEZT Technologies** logo (robot icon + wordmark, transparent PNG) sits at the top-left of the sidebar, with a compact lockup in the mobile top bar, and a compact logo watermark sits inside the live stream at the bottom-right of the feed. Logo assets live in `public/jezt-logo.png`, `public/jezt-logo-compact.png` and `public/jezt-icon.png`; URLs are base-path aware for GitHub Pages through `src/lib/brand.ts`.
+- The **JEZT Technologies** logo sits at the top-left of the sidebar as an **animated inline vector logo** (`src/components/AnimatedJeztLogo.tsx`, artwork in `src/lib/jeztLogoSvg.ts` from the supplied `jezt-logo.svg`). Its wake-up intro — robot badge fades in at centre, face outline draws, antenna powers on, eyes open, blink and glance, smile appears, robot slides into place, then J / E / Z / T reveal, the rule draws and TECHNOLOGIES appears letter by letter — now **loops continuously**: after the complete logo holds for ~3.3 s with two eye blinks, the intro replays (about 6.6 s per cycle). With `prefers-reduced-motion` the complete logo is shown statically.
+- A compact static lockup sits in the mobile top bar and a compact logo watermark sits inside the live stream at the bottom-right of the feed. Static assets live in `public/jezt-logo.png`, `public/jezt-logo-compact.png` and `public/jezt-icon.png`; URLs are base-path aware for GitHub Pages through `src/lib/brand.ts`.
 - Styling lives in `src/app/globals.css` as reusable classes: `.glass-backdrop`, `.glass-shell`, `.glass-rail`, `.glass-card`, `.glass-chip`, `.glass-dark-scope` and the `.glass-ui` pill rules.
 - A **dynamic feature guide** panel sits above the dashboard. For the active capability it shows the group (Feed / Detections / Face Recognition), an action headline and a short description of what that page demonstrates and how to use it (content in `src/lib/guide.ts`). Every time you switch capability the panel replays a brand-purple glow, a light sweep and a pulsing icon so the guide is easy to notice.
 - The left rail groups capabilities into **Feed** (Live Feed, Camera Health), **Detections** (Object Detection, Face Detection, ROI Detection, Heat Map, Seat Occupancy, Person Waiting, Head Count, Intrusion, Staff Missing), **Face Recognition** (Face Recognition, Blacklist, DeepSORT Tracking, Attendance) and **Later** (planned items). Search filters within the groups and hides empty ones. The capability rail is a drawer below 1024px and a floating glass rail above it.
