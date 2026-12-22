@@ -78,6 +78,7 @@ export const FEATURE_ICONS: Record<FeatureId, typeof VideoCamera> = {
   blacklist: Prohibit,
   intrusion: ShieldWarning,
   staff: UserMinus,
+  attendance: CalendarCheck,
 };
 
 const PLANNED_ICONS: Record<PlannedIcon, typeof Timer> = {

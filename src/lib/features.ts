@@ -12,7 +12,8 @@ export type FeatureId =
   | "deepsort"
   | "blacklist"
   | "intrusion"
-  | "staff";
+  | "staff"
+  | "attendance";
 export type ModelId = "object" | "face" | "head";
 export type DetectionKind = "object" | "face";
 export type RoiModel = "object" | "face";
@@ -102,6 +103,11 @@ export const FEATURES: readonly FeatureMeta[] = [
     name: "DeepSORT Tracking",
     detectionLabel: "DeepSORT Tracking",
   },
+  {
+    id: "attendance",
+    name: "Attendance",
+    detectionLabel: "Attendance",
+  },
 ] as const;
 
 export type FeatureCategoryId = "feed" | "detections" | "recognition";
@@ -137,7 +143,7 @@ export const FEATURE_GROUPS: readonly FeatureGroupMeta[] = [
   {
     id: "recognition",
     label: "Face Recognition",
-    ids: ["facerec", "blacklist", "deepsort"],
+    ids: ["facerec", "blacklist", "deepsort", "attendance"],
   },
 ] as const;
 
@@ -281,7 +287,6 @@ export const PLANNED_FEATURES: readonly PlannedFeature[] = [
   { name: "Multiple Person", icon: "usersThree" },
   { name: "Missing Object", icon: "package" },
   { name: "Visitor Count", icon: "visitors" },
-  { name: "Attendance", icon: "calendar" },
   { name: "Helmet & Mask", icon: "hardHat" },
 ] as const;
 
@@ -298,7 +303,8 @@ export function modelIdForFeature(
     id === "face" ||
     id === "facerec" ||
     id === "blacklist" ||
-    id === "deepsort"
+    id === "deepsort" ||
+    id === "attendance"
   ) {
     return "face";
   }
@@ -306,7 +312,11 @@ export function modelIdForFeature(
   return "object";
 }
 
-export type RecognitionContext = "people" | "blacklist" | "deepsort";
+export type RecognitionContext =
+  | "people"
+  | "attendance"
+  | "blacklist"
+  | "deepsort";
 
 /**
  * Which face list face-api.js should compare live faces against, if any.
@@ -316,6 +326,7 @@ export function recognitionContextForFeature(
   id: FeatureId,
 ): RecognitionContext | null {
   if (id === "facerec") return "people";
+  if (id === "attendance") return "attendance";
   if (id === "blacklist") return "blacklist";
   if (id === "deepsort") return "deepsort";
   return null;
@@ -338,7 +349,8 @@ export function kindForFeature(
     id === "face" ||
     id === "facerec" ||
     id === "blacklist" ||
-    id === "deepsort"
+    id === "deepsort" ||
+    id === "attendance"
   ) {
     return "face";
   }

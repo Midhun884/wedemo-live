@@ -32,6 +32,8 @@ import { AppSidebar, FEATURE_ICONS } from "./AppSidebar";
 import { CameraCard } from "./CameraCard";
 import {
   ActiveModeCard,
+  AttendanceCard,
+  AttendanceChartCard,
   BlacklistCard,
   CapturedFacesCard,
   CaptureSearchCard,
@@ -100,6 +102,9 @@ export function JeztDemo() {
     clearCaptures,
     searchCapturedFaces,
     clearCaptureSearch,
+    attendanceRows,
+    handleAttendancePhotos,
+    resetAttendance,
     seatMode,
     setSeatMode,
     seatSeconds,
@@ -157,6 +162,7 @@ export function JeztDemo() {
         : activeFeature === "roi" ||
             activeFeature === "heatmap" ||
             activeFeature === "facerec" ||
+            activeFeature === "attendance" ||
             activeFeature === "seat" ||
             activeFeature === "waiting" ||
             activeFeature === "headcount" ||
@@ -678,6 +684,7 @@ export function JeztDemo() {
                     staffStatus={staffStatus}
                     activeRecognitions={activeRecognitions}
                     registeredPeople={registeredPeople}
+                    attendanceRows={attendanceRows}
                   />
                 </div>
                 <RecentEventsCard events={events} />
@@ -719,6 +726,25 @@ export function JeztDemo() {
                       onRemovePerson={removeRegisteredPerson}
                     />
                   </div>
+                ) : null}
+                {activeFeature === "attendance" ? (
+                  <>
+                    <div className="sm:col-span-2 xl:col-span-1">
+                      <AttendanceCard
+                        rows={attendanceRows}
+                        faceApiStatus={faceApiStatus}
+                        photoProcessing={photoProcessing}
+                        photoError={photoError}
+                        canRegister={cameraMode === "live" && !paused}
+                        onUploadPhotos={handleAttendancePhotos}
+                        onRemovePerson={removeRegisteredPerson}
+                        onReset={resetAttendance}
+                      />
+                    </div>
+                    <div className="sm:col-span-2 xl:col-span-1">
+                      <AttendanceChartCard rows={attendanceRows} />
+                    </div>
+                  </>
                 ) : null}
                 {activeFeature === "blacklist" ? (
                   <div className="sm:col-span-2 xl:col-span-1">
@@ -831,6 +857,7 @@ export function JeztDemo() {
                   intrusionAlerts={intrusionAlerts}
                   staffStatus={staffStatus}
                   activeRecognitions={activeRecognitions}
+                  attendanceRows={attendanceRows}
                 />
               </div>
               {activeFeature === "health" ? (

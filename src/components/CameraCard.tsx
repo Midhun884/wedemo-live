@@ -949,7 +949,11 @@ export function CameraCard({
                   ? resultsReady
                     ? "Head Count running"
                     : ""
-                  : activeFeature === "facerec"
+                  : activeFeature === "attendance"
+                    ? resultsReady
+                      ? "Attendance monitoring active"
+                      : ""
+                    : activeFeature === "facerec"
                     ? resultsReady
                       ? "Face recognition running"
                       : ""

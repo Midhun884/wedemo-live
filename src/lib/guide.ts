@@ -69,6 +69,11 @@ export const FEATURE_GUIDES: Record<FeatureId, FeatureGuide> = {
     description:
       "Faces are captured continuously as photos with embeddings and shown in the Captured faces card on the right. Upload a photo in the panel below to search them — matches appear as photos at the bottom, newest first, with time, ID and accuracy.",
   },
+  attendance: {
+    headline: "Track who is in the premises",
+    description:
+      "Add several people photos at once, then Attendance logs automatic check-ins and check-outs from the live feed. Each person shows their photo, first seen, last seen, time inside and a presence percentage chart.",
+  },
   intrusion: {
     headline: "Watch areas for intruders",
     description:

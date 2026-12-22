@@ -109,6 +109,8 @@ const CAPTURE_INTERVAL_MS = 3000;
 const MAX_CAPTURES = 48;
 /** Face-api match accuracy is compared once a track is named. */
 const MIN_FACE_DESCRIPTOR_LENGTH = 128;
+/** A person is checked out after being out of frame this long. */
+const ATTENDANCE_CHECKOUT_GRACE_MS = 2500;
 
 const MAX_INTRUSION_AREAS = 4;
 const MAX_POLYGON_POINTS = 12;
@@ -205,6 +207,28 @@ export interface CaptureSearchState {
   thumbnail: string | null;
   error: string | null;
   matches: CaptureMatch[];
+}
+
+export interface AttendanceRow {
+  personId: string;
+  name: string;
+  thumbnail: string;
+  inside: boolean;
+  firstSeen: number | null;
+  lastSeen: number | null;
+  durationSeconds: number;
+  percent: number;
+  sessions: number;
+}
+
+interface AttendanceRuntime {
+  firstSeen: number | null;
+  lastSeen: number | null;
+  insideSince: number | null;
+  insideMs: number;
+  sessions: number;
+  lastOut: number | null;
+  lastActiveMs: number | null;
 }
 
 export interface RoiPolygon {
@@ -486,6 +510,10 @@ export interface VisionDemoController {
   searchCapturedFaces: (file: File) => void;
   clearCaptureSearch: () => void;
 
+  attendanceRows: AttendanceRow[];
+  handleAttendancePhotos: (files: File[]) => void;
+  resetAttendance: () => void;
+
   seatMode: SeatRuleMode;
   setSeatMode: (mode: SeatRuleMode) => void;
   seatSeconds: number;
@@ -573,6 +601,7 @@ export function useVisionDemo(): VisionDemoController {
   const [captures, setCaptures] = useState<CaptureRecord[]>([]);
   const [captureSearch, setCaptureSearch] =
     useState<CaptureSearchState>(EMPTY_CAPTURE_SEARCH);
+  const [attendanceRows, setAttendanceRows] = useState<AttendanceRow[]>([]);
 
   const [intrusionAreas, setIntrusionAreas] = useState<RoiPolygon[]>([]);
   const [intrusionAlerts, setIntrusionAlerts] = useState<
@@ -664,6 +693,7 @@ export function useVisionDemo(): VisionDemoController {
   const captureSearchDescriptorRef = useRef<number[] | null>(null);
   const captureIdRef = useRef(0);
   const lastCaptureAtRef = useRef<Map<number, number>>(new Map());
+  const attendanceRef = useRef<Map<string, AttendanceRuntime>>(new Map());
 
   const intrusionAreasRef = useRef<RoiPolygon[]>([]);
   const intrusionRuntimeRef = useRef<Map<number, IntrusionAreaRuntime>>(
@@ -791,6 +821,65 @@ export function useVisionDemo(): VisionDemoController {
     waitTimeRef.current = 0;
     setWaiters([]);
   }, []);
+
+  const publishAttendance = useCallback(() => {
+    const now = Date.now();
+    const runtimes = attendanceRef.current;
+    setAttendanceRows(
+      registeredPeopleRef.current.map((person) => {
+        const runtime = runtimes.get(person.id);
+        const inside = runtime?.insideSince != null;
+        const insideMs =
+          (runtime?.insideMs ?? 0) +
+          (runtime && runtime.insideSince !== null
+            ? Math.max(0, now - runtime.insideSince)
+            : 0);
+        const firstSeen = runtime?.firstSeen ?? null;
+        const percent =
+          firstSeen !== null
+            ? Math.max(
+                0,
+                Math.min(
+                  100,
+                  Math.round((insideMs / Math.max(1, now - firstSeen)) * 100),
+                ),
+              )
+            : 0;
+        return {
+          personId: person.id,
+          name: person.name,
+          thumbnail: person.thumbnail,
+          inside,
+          firstSeen,
+          lastSeen: runtime?.lastSeen ?? null,
+          durationSeconds: insideMs / 1000,
+          percent,
+          sessions: runtime?.sessions ?? 0,
+        };
+      }),
+    );
+  }, []);
+
+  const closeAttendanceSessions = useCallback(() => {
+    const now = Date.now();
+    let changed = false;
+    for (const runtime of attendanceRef.current.values()) {
+      if (runtime.insideSince !== null) {
+        runtime.insideMs += Math.max(0, now - runtime.insideSince);
+        runtime.lastOut = runtime.lastSeen ?? now;
+        runtime.insideSince = null;
+        runtime.lastActiveMs = null;
+        changed = true;
+      }
+    }
+    if (changed) publishAttendance();
+  }, [publishAttendance]);
+
+  const resetAttendance = useCallback(() => {
+    attendanceRef.current.clear();
+    publishAttendance();
+    pushEvents([{ tone: "amber", text: "Attendance reset" }]);
+  }, [publishAttendance, pushEvents]);
 
   const publishStaffStatus = useCallback(() => {
     const area = staffAreaRef.current;
@@ -1039,6 +1128,9 @@ export function useVisionDemo(): VisionDemoController {
     if (video) {
       if (next) {
         video.pause();
+        if (activeFeatureRef.current === "attendance") {
+          closeAttendanceSessions();
+        }
       } else {
         fpsResetRef.current = true;
         objectTrackerRef.current?.reset();
@@ -1061,6 +1153,7 @@ export function useVisionDemo(): VisionDemoController {
     ]);
   }, [
     clearFaceTracking,
+    closeAttendanceSessions,
     publishStaffStatus,
     pushEvents,
     resetSeatRuntime,
@@ -1081,12 +1174,19 @@ export function useVisionDemo(): VisionDemoController {
     (feature: FeatureId) => {
       if (activeFeatureRef.current === feature) return;
 
+      // Leaving Attendance closes any open check-in sessions so time paused on
+      // other pages is not counted as time inside the premises.
+      if (activeFeatureRef.current === "attendance") {
+        closeAttendanceSessions();
+      }
+
       // The webcam stream is shared by every capability, so switching features
       // only resets the canvas and swaps the model. getUserMedia is not called
       // again and the live feed keeps running.
       activeFeatureRef.current = feature;
       resetVisualState();
       setActiveFeature(feature);
+      if (feature === "attendance") publishAttendance();
 
       if (feature === "roi") {
         roiDraftRef.current = null;
@@ -1136,14 +1236,21 @@ export function useVisionDemo(): VisionDemoController {
                             ? "Intrusion enabled"
                             : feature === "staff"
                               ? "Staff Missing enabled"
-                              : feature === "facerec"
-                                ? "Face Recognition enabled"
-                                : feature === "face"
-                                  ? "Face Detection enabled"
-                                  : "Object Detection enabled";
+                              : feature === "attendance"
+                                ? "Attendance enabled"
+                                : feature === "facerec"
+                                  ? "Face Recognition enabled"
+                                  : feature === "face"
+                                    ? "Face Detection enabled"
+                                    : "Object Detection enabled";
       pushEvents([{ tone: "amber", text }]);
     },
-    [pushEvents, resetVisualState],
+    [
+      closeAttendanceSessions,
+      publishAttendance,
+      pushEvents,
+      resetVisualState,
+    ],
   );
 
   const setObjectMode = useCallback(
@@ -1642,6 +1749,137 @@ export function useVisionDemo(): VisionDemoController {
     [pushEvents],
   );
 
+  const handleAttendancePhotos = useCallback(
+    (files: File[]) => {
+      if (files.length === 0 || photoBusyRef.current) return;
+      const session = faceApiRef.current;
+      if (!session) {
+        setPhotoError(
+          "Face recognition isn't ready yet. Wait a moment and try again.",
+        );
+        pushEvents([{ tone: "amber", text: "Face recognition is still loading" }]);
+        return;
+      }
+
+      photoBusyRef.current = true;
+      setPhotoProcessing(true);
+      setPhotoError(null);
+      setPendingRegistration(null);
+
+      void (async () => {
+        const addedNames: string[] = [];
+        const failed: string[] = [];
+        try {
+          for (const file of files) {
+            if (!file.type.startsWith("image/")) {
+              failed.push(`${file.name} (not an image)`);
+              continue;
+            }
+            if (file.size > MAX_PHOTO_BYTES) {
+              failed.push(`${file.name} (too large)`);
+              continue;
+            }
+            try {
+              const image = await imageFromFile(file);
+              try {
+                const faces = await session.detectPhoto(image);
+                const face = largestFace(faces);
+                if (!face) {
+                  failed.push(`${file.name} (no face found)`);
+                  continue;
+                }
+                const thumbnail = captureFaceThumbnail(
+                  image,
+                  image.naturalWidth,
+                  image.naturalHeight,
+                  face.box,
+                  false,
+                );
+                if (!thumbnail) {
+                  failed.push(`${file.name} (unreadable)`);
+                  continue;
+                }
+                const cleaned = file.name
+                  .replace(/\.[^.]+$/, "")
+                  .replace(/[_\-.]+/g, " ")
+                  .replace(/\s+/g, " ")
+                  .trim()
+                  .slice(0, 24);
+                const name = cleaned
+                  ? cleaned.replace(/\b\w/g, (char) => char.toUpperCase())
+                  : `Person ${registeredPeopleRef.current.length + 1}`;
+
+                const list = [...registeredPeopleRef.current];
+                const existingIndex = list.findIndex(
+                  (person) => person.name.toLowerCase() === name.toLowerCase(),
+                );
+                let targetId: string;
+                if (existingIndex >= 0) {
+                  list[existingIndex] = {
+                    ...list[existingIndex],
+                    name,
+                    descriptor: face.descriptor,
+                    thumbnail,
+                    source: "photo",
+                  };
+                  targetId = list[existingIndex].id;
+                } else {
+                  personIdRef.current += 1;
+                  targetId = `person-${Date.now().toString(36)}-${personIdRef.current}`;
+                  list.push({
+                    id: targetId,
+                    name,
+                    descriptor: face.descriptor,
+                    thumbnail,
+                    source: "photo",
+                  });
+                }
+                registeredPeopleRef.current = list;
+                setRegisteredPeople(list);
+                for (const [trackId, binding] of [
+                  ...faceBindingsRef.current.entries(),
+                ]) {
+                  if (binding.personId === targetId) {
+                    faceBindingsRef.current.delete(trackId);
+                  }
+                }
+                addedNames.push(name);
+              } finally {
+                URL.revokeObjectURL(image.src);
+              }
+            } catch (error) {
+              console.error("Adding an attendance photo failed.", error);
+              failed.push(`${file.name} (couldn't read)`);
+            }
+          }
+
+          if (addedNames.length > 0) {
+            persistPeople(registeredPeopleRef.current);
+            faceMatchHitsRef.current.clear();
+            publishAttendance();
+            pushEvents(
+              addedNames.slice(0, 4).map((name) => ({
+                tone: "green" as const,
+                text: `Added to attendance: ${name}`,
+              })),
+            );
+          }
+          if (failed.length > 0) {
+            setPhotoError(
+              `Couldn't add: ${failed.slice(0, 3).join(", ")}${
+                failed.length > 3 ? ` (+${failed.length - 3} more)` : ""
+              }`,
+            );
+          }
+        } finally {
+          photoBusyRef.current = false;
+          setPhotoProcessing(false);
+        }
+      })();
+    },
+    [persistPeople, publishAttendance, pushEvents],
+  );
+
   const startFaceEnrollment = useCallback(() => {
     const feature = activeFeatureRef.current;
     if (feature !== "facerec" && feature !== "blacklist") return;
@@ -1884,9 +2122,11 @@ export function useVisionDemo(): VisionDemoController {
         if (binding.personId === id) faceBindingsRef.current.delete(trackId);
       }
       faceMatchHitsRef.current.clear();
+      attendanceRef.current.delete(id);
+      publishAttendance();
       pushEvents([{ tone: "amber", text: `Person removed: ${person.name}` }]);
     },
-    [persistPeople, pushEvents],
+    [persistPeople, publishAttendance, pushEvents],
   );
 
   const removeBlacklistPerson = useCallback(
@@ -3284,6 +3524,73 @@ export function useVisionDemo(): VisionDemoController {
       if (events.length > 0) pushEvents(events);
     };
 
+    const updateAttendance = (trackedFaces: TrackedDetection[]) => {
+      const now = Date.now();
+      const bindings = faceBindingsRef.current;
+      const active = new Map<string, { trackId: number; accuracy: number }>();
+      for (const face of trackedFaces) {
+        const binding = bindings.get(face.trackId);
+        if (binding && !active.has(binding.personId)) {
+          active.set(binding.personId, {
+            trackId: face.trackId,
+            accuracy: binding.accuracy,
+          });
+        }
+      }
+
+      const runtimes = attendanceRef.current;
+      const people = registeredPeopleRef.current;
+      for (const id of [...runtimes.keys()]) {
+        if (!people.some((person) => person.id === id)) runtimes.delete(id);
+      }
+
+      const events: Array<{ tone: EventTone; text: string }> = [];
+      for (const person of people) {
+        let runtime = runtimes.get(person.id);
+        if (!runtime) {
+          runtime = {
+            firstSeen: null,
+            lastSeen: null,
+            insideSince: null,
+            insideMs: 0,
+            sessions: 0,
+            lastOut: null,
+            lastActiveMs: null,
+          };
+          runtimes.set(person.id, runtime);
+        }
+        const hit = active.get(person.id);
+        if (hit) {
+          runtime.lastActiveMs = now;
+          runtime.lastSeen = now;
+          if (runtime.insideSince === null) {
+            runtime.insideSince = now;
+            runtime.sessions += 1;
+            if (runtime.firstSeen === null) runtime.firstSeen = now;
+            events.push({
+              tone: "green",
+              text: `Checked in: ${person.name} · ${formatClock(new Date(now))} · ${hit.accuracy}%`,
+            });
+          }
+        } else if (
+          runtime.insideSince !== null &&
+          runtime.lastActiveMs !== null &&
+          now - runtime.lastActiveMs >= ATTENDANCE_CHECKOUT_GRACE_MS
+        ) {
+          const durationMs = Math.max(0, now - runtime.insideSince);
+          runtime.insideMs += durationMs;
+          runtime.insideSince = null;
+          runtime.lastOut = runtime.lastActiveMs;
+          runtime.lastActiveMs = null;
+          events.push({
+            tone: "amber",
+            text: `Checked out: ${person.name} · ${formatClock(new Date(now))} · ${formatSeconds(durationMs / 1000)}`,
+          });
+        }
+      }
+      if (events.length > 0) pushEvents(events);
+    };
+
     let lastHeadSeq = -1;
     let lastFaceApiSeq = -1;
 
@@ -3685,17 +3992,18 @@ export function useVisionDemo(): VisionDemoController {
                   personId: bestPerson.id,
                   accuracy,
                 });
-                events.push(
-                  context === "blacklist"
-                    ? {
-                        tone: "red",
-                        text: `Blacklisted person detected · ${bestPerson.name} · ${accuracy}%`,
-                      }
-                    : {
-                        tone: "green",
-                        text: `${bestPerson.name} recognized · ${accuracy}% · ID ${formatTrackId(face.trackId)}`,
-                      },
-                );
+                if (context === "blacklist") {
+                  events.push({
+                    tone: "red",
+                    text: `Blacklisted person detected · ${bestPerson.name} · ${accuracy}%`,
+                  });
+                } else if (context === "people") {
+                  events.push({
+                    tone: "green",
+                    text: `${bestPerson.name} recognized · ${accuracy}% · ID ${formatTrackId(face.trackId)}`,
+                  });
+                }
+                // Attendance logs its own check-in event from the in/out tracker.
               }
             }
 
@@ -3729,6 +4037,10 @@ export function useVisionDemo(): VisionDemoController {
               };
             }
             if (Object.keys(labels).length > 0) trackLabels = labels;
+          }
+
+          if (feature === "attendance") {
+            updateAttendance(trackedFaces);
           }
         }
 
@@ -3764,6 +4076,7 @@ export function useVisionDemo(): VisionDemoController {
         if (usesHeadDetector(feature)) publishWaiters();
         if (feature === "intrusion") publishIntrusionAlerts();
         if (feature === "staff") publishStaffStatus();
+        if (feature === "attendance") publishAttendance();
         if (kind === "face") {
           const trackedFaces = targets as TrackedDetection[];
           const bindings = faceBindingsRef.current;
@@ -3867,6 +4180,7 @@ export function useVisionDemo(): VisionDemoController {
     };
   }, [
     applyCaptureSearch,
+    publishAttendance,
     publishIntrusionAlerts,
     publishSeatStatuses,
     publishStaffStatus,
@@ -3918,6 +4232,9 @@ export function useVisionDemo(): VisionDemoController {
     clearCaptures,
     searchCapturedFaces,
     clearCaptureSearch,
+    attendanceRows,
+    handleAttendancePhotos,
+    resetAttendance,
     seatMode,
     setSeatMode,
     seatSeconds,

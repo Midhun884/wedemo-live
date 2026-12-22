@@ -14,6 +14,7 @@ import {
 } from "@phosphor-icons/react";
 
 import type {
+  AttendanceRow,
   BlacklistAlert,
   BlacklistPerson,
   CameraMode,
@@ -112,6 +113,7 @@ export function LiveDetectionsCard({
   staffStatus,
   activeRecognitions,
   registeredPeople,
+  attendanceRows,
 }: {
   activeFeature: FeatureId;
   activeMode: ActiveMode;
@@ -132,6 +134,7 @@ export function LiveDetectionsCard({
   staffStatus: StaffStatus;
   activeRecognitions: PersonPresence[];
   registeredPeople: RegisteredPerson[];
+  attendanceRows: AttendanceRow[];
 }) {
   if (activeFeature === "live") {
     const ready = isReady(activeFeature, cameraMode, modelStatus, stats);
@@ -346,6 +349,40 @@ export function LiveDetectionsCard({
           {ready && faces !== null ? (
             <span className="ml-1.5 text-[18px] font-medium tracking-normal text-[#8a8a93]">
               / {faces} {faces === 1 ? "face" : "faces"}
+            </span>
+          ) : null}
+        </p>
+        <p className="mt-2 text-[13px] leading-[1.45] text-[#62626a]">
+          {summary}
+        </p>
+      </section>
+    );
+  }
+
+  if (activeFeature === "attendance") {
+    const ready = isReady(activeFeature, cameraMode, modelStatus, stats);
+    const total = ready ? attendanceRows.length : null;
+    const insideRows = attendanceRows.filter((row) => row.inside);
+    const insideCount = ready ? insideRows.length : 0;
+    const insideNames = insideRows.slice(0, 2).map((row) => row.name);
+    const summary = !ready
+      ? waitingLabel(activeFeature, cameraMode, modelStatus)
+      : total === 0
+        ? "Add people photos to start attendance"
+        : insideCount === 0
+          ? "No one inside right now"
+          : `${insideNames.join(", ")}${insideCount > 2 ? ` +${insideCount - 2} more` : ""} · checked in`;
+
+    return (
+      <section aria-label="Currently inside" className={CARD}>
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
+          Currently inside
+        </h2>
+        <p className="glass-stat mt-3.5 text-[42px] leading-none tabular-nums text-[#0E0E11]">
+          {ready ? insideCount : "—"}
+          {ready && total !== null ? (
+            <span className="ml-1.5 text-[18px] font-medium tracking-normal text-[#8a8a93]">
+              / {total} {total === 1 ? "person" : "people"}
             </span>
           ) : null}
         </p>
@@ -1115,6 +1152,276 @@ export function StaffCard({
   );
 }
 
+export function AttendanceCard({
+  rows,
+  faceApiStatus,
+  photoProcessing,
+  photoError,
+  canRegister,
+  onUploadPhotos,
+  onRemovePerson,
+  onReset,
+}: {
+  rows: AttendanceRow[];
+  faceApiStatus: FaceRecognitionStatus;
+  photoProcessing: boolean;
+  photoError: string | null;
+  canRegister: boolean;
+  onUploadPhotos: (files: File[]) => void;
+  onRemovePerson: (id: string) => void;
+  onReset: () => void;
+}) {
+  const anySeen = rows.some((row) => row.firstSeen !== null);
+
+  return (
+    <section aria-label="Attendance" className={`${CARD} flex flex-col`}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
+          Attendance
+        </h2>
+        <span className="flex items-center gap-2 whitespace-nowrap text-[11.5px] text-[#8a8a93]">
+          {rows.length} {rows.length === 1 ? "person" : "people"}
+          {anySeen ? (
+            <button
+              type="button"
+              onClick={onReset}
+              className="inline-flex h-6 items-center rounded-full border border-white/80 bg-white/70 px-2 text-[11px] font-medium text-[#2A2A2F] transition-colors duration-150 hover:bg-white"
+            >
+              Reset
+            </button>
+          ) : null}
+        </span>
+      </div>
+
+      {rows.length === 0 ? (
+        <p className="mt-3 text-[13px] leading-[1.55] text-[#62626a]">
+          No people yet. Add one or more photos of people — each face is
+          registered and tracked automatically for check-in and check-out.
+        </p>
+      ) : (
+        <ul aria-label="Attendance people" className="mt-3 flex flex-col gap-1.5">
+          {rows.map((row) => (
+            <li
+              key={row.personId}
+              className={`flex items-center gap-2.5 rounded-[18px] border p-2 pr-2 ${
+                row.inside
+                  ? "border-[#BFE3AE] bg-[#F1FAEB]"
+                  : "border-white/70 bg-white/55"
+              }`}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={row.thumbnail}
+                alt={`${row.name} photo`}
+                className="h-12 w-12 shrink-0 rounded-[12px] border border-white/70 object-cover"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="flex items-center gap-2 text-[13px] font-medium leading-tight text-[#1D1D21]">
+                  <span className="truncate">{row.name}</span>
+                  <span
+                    className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold uppercase leading-none tracking-[0.08em] ${
+                      row.inside
+                        ? "bg-[#E1F2D7] text-[#2C7A16]"
+                        : "bg-black/10 text-[#62626a]"
+                    }`}
+                  >
+                    {row.inside ? "In" : "Out"}
+                  </span>
+                </p>
+                <p className="mt-1.5 text-[11.5px] leading-none text-[#62626a]">
+                  {row.firstSeen !== null
+                    ? `First seen ${timeOfDay(row.firstSeen)} · Last seen ${timeOfDay(row.lastSeen)}`
+                    : "Not seen yet"}
+                </p>
+                <p className="mt-1.5 text-[11px] leading-none text-[#8a8a93]">
+                  {row.firstSeen !== null
+                    ? `Inside ${formatSeconds(row.durationSeconds)} · ${row.percent}% presence`
+                    : "Waiting for a match on the live feed"}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onRemovePerson(row.personId)}
+                aria-label={`Remove ${row.name}`}
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[#62626a] transition-colors duration-150 hover:bg-white hover:text-[#0E0E11]"
+              >
+                <X size={14} weight="bold" aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="mt-3">
+        <PhotoUploadButton
+          label="Add people photos"
+          busyLabel="Adding photos…"
+          ariaLabel="Add attendance photos"
+          disabled={!canRegister || faceApiStatus !== "ready"}
+          busy={photoProcessing}
+          multiple
+          onFiles={onUploadPhotos}
+        />
+      </div>
+
+      {photoError ? (
+        <p
+          role="alert"
+          className="mt-2 rounded-[12px] border border-[#F1C7C2] bg-[#FDF1EF] px-3 py-2 text-[12px] leading-[1.45] text-[#A1281D]"
+        >
+          {photoError}
+        </p>
+      ) : null}
+      <RecognitionNote status={faceApiStatus} />
+
+      <p className="mt-3 text-[12px] leading-relaxed text-[#8a8a93]">
+        Select several photos at once; names come from the file names.
+        Check-in and check-out are logged while Attendance is open. People are
+        shared with Face Recognition.
+      </p>
+    </section>
+  );
+}
+
+export function AttendanceChartCard({ rows }: { rows: AttendanceRow[] }) {
+  const total = rows.length;
+  const insideCount = rows.filter((row) => row.inside).length;
+  const avgPercent =
+    total > 0
+      ? Math.round(
+          rows.reduce((sum, row) => sum + row.percent, 0) / total,
+        )
+      : 0;
+  const circumference = 2 * Math.PI * 40;
+  const dash = (circumference * avgPercent) / 100;
+
+  return (
+    <section aria-label="Attendance chart" className={`${CARD} flex flex-col`}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
+          Attendance chart
+        </h2>
+        <span className="whitespace-nowrap text-[11.5px] text-[#8a8a93]">
+          In / out · % of time inside
+        </span>
+      </div>
+
+      {total === 0 ? (
+        <p className="mt-3 text-[13px] leading-[1.55] text-[#62626a]">
+          Charts appear once people are added. The ring shows average presence;
+          the bars show each person&apos;s percentage and time inside.
+        </p>
+      ) : (
+        <>
+          <div className="mt-3 flex items-center gap-4">
+            <div
+              className="relative h-[104px] w-[104px] shrink-0"
+              role="img"
+              aria-label={`${avgPercent}% average presence, ${insideCount} of ${total} people inside now`}
+            >
+              <svg viewBox="0 0 96 96" className="h-full w-full -rotate-90">
+                <defs>
+                  <linearGradient
+                    id="attendanceRing"
+                    x1="0"
+                    y1="0"
+                    x2="1"
+                    y2="1"
+                  >
+                    <stop offset="0%" stopColor="#7c6bf0" />
+                    <stop offset="100%" stopColor="#3b57d6" />
+                  </linearGradient>
+                </defs>
+                <circle
+                  cx="48"
+                  cy="48"
+                  r="40"
+                  fill="none"
+                  stroke="rgba(15,15,25,0.08)"
+                  strokeWidth="9"
+                />
+                <circle
+                  cx="48"
+                  cy="48"
+                  r="40"
+                  fill="none"
+                  stroke="url(#attendanceRing)"
+                  strokeWidth="9"
+                  strokeLinecap="round"
+                  strokeDasharray={`${dash} ${Math.max(0, circumference - dash)}`}
+                  className="transition-[stroke-dasharray] duration-500 ease-out"
+                />
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <span className="font-display text-[23px] font-semibold leading-none tracking-[-0.03em] text-[#0E0E11]">
+                  {avgPercent}%
+                </span>
+                <span className="mt-1 text-[8.5px] font-semibold uppercase leading-none tracking-[0.08em] text-[#8a8a93]">
+                  avg inside
+                </span>
+              </div>
+            </div>
+            <div className="min-w-0">
+              <p className="text-[14px] font-medium leading-tight text-[#0E0E11]">
+                {insideCount} of {total} inside now
+              </p>
+              <p className="mt-1.5 text-[12px] leading-[1.5] text-[#62626a]">
+                Average share of time inside since each person was first seen.
+              </p>
+            </div>
+          </div>
+
+          <ul
+            aria-label="Attendance percentages"
+            className="mt-4 flex flex-col gap-2.5"
+          >
+            {rows.map((row) => (
+              <li key={row.personId}>
+                <div className="flex items-center justify-between gap-2 text-[12.5px]">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span
+                      aria-hidden="true"
+                      className={`h-2 w-2 shrink-0 rounded-full ${
+                        row.inside ? "bg-[#58c26a]" : "bg-[#7c6bf0]"
+                      }`}
+                    />
+                    <span className="truncate font-medium text-[#1D1D21]">
+                      {row.name}
+                    </span>
+                  </span>
+                  <span className="shrink-0 tabular-nums text-[#62626a]">
+                    {row.percent}% · {formatSeconds(row.durationSeconds)}
+                  </span>
+                </div>
+                <div
+                  className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-black/10"
+                  role="img"
+                  aria-label={`${row.name}: ${row.percent}% presence, ${formatSeconds(row.durationSeconds)} inside`}
+                >
+                  <div
+                    className="h-full rounded-full transition-[width] duration-500 ease-out"
+                    style={{
+                      width: `${Math.max(row.percent > 0 ? 4 : 0, row.percent)}%`,
+                      backgroundImage: row.inside
+                        ? "linear-gradient(90deg,#58c26a,#2f9e55)"
+                        : "linear-gradient(90deg,#7c6bf0,#3b57d6)",
+                    }}
+                  />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      <p className="mt-3 text-[12px] leading-relaxed text-[#8a8a93]">
+        Based on automatic in/out sessions from the live feed. Green bars are
+        people currently inside.
+      </p>
+    </section>
+  );
+}
+
 export function WaitingCard({
   waiters,
   cameraMode,
@@ -1213,6 +1520,8 @@ function PhotoUploadButton({
   disabled,
   busy,
   onFile,
+  onFiles,
+  multiple = false,
   tone = "dark",
 }: {
   label: string;
@@ -1220,7 +1529,9 @@ function PhotoUploadButton({
   ariaLabel: string;
   disabled: boolean;
   busy: boolean;
-  onFile: (file: File) => void;
+  onFile?: (file: File) => void;
+  onFiles?: (files: File[]) => void;
+  multiple?: boolean;
   tone?: "dark" | "light";
 }) {
   const inactive = disabled || busy;
@@ -1237,17 +1548,25 @@ function PhotoUploadButton({
       <input
         type="file"
         accept="image/*"
+        multiple={multiple}
         aria-label={ariaLabel}
         disabled={inactive}
         className="sr-only"
         onChange={(event) => {
-          const file = event.target.files?.[0];
+          const files = Array.from(event.target.files ?? []);
           event.target.value = "";
-          if (file) onFile(file);
+          if (files.length === 0) return;
+          if (onFiles) onFiles(files);
+          else if (onFile && files[0]) onFile(files[0]);
         }}
       />
     </label>
   );
+}
+
+function timeOfDay(ms: number | null): string {
+  if (ms === null) return "—";
+  return new Date(ms).toTimeString().slice(0, 8);
 }
 
 function RecognitionNote({
@@ -1897,6 +2216,7 @@ export function FrameCountCard({
   intrusionAlerts,
   staffStatus,
   activeRecognitions,
+  attendanceRows,
 }: {
   activeFeature: FeatureId;
   activeMode: ActiveMode;
@@ -1917,8 +2237,47 @@ export function FrameCountCard({
   intrusionAlerts: IntrusionAreaAlert[];
   staffStatus: StaffStatus;
   activeRecognitions: PersonPresence[];
+  attendanceRows: AttendanceRow[];
 }) {
   const ready = isReady(activeFeature, cameraMode, modelStatus, stats);
+
+  if (activeFeature === "attendance") {
+    const total = ready ? attendanceRows.length : 0;
+    const insideCount = attendanceRows.filter((row) => row.inside).length;
+    const avgPercent =
+      total > 0
+        ? Math.round(
+            attendanceRows.reduce((sum, row) => sum + row.percent, 0) / total,
+          )
+        : 0;
+    return (
+      <section aria-label="Average presence" className={`${CARD} flex flex-col`}>
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
+          Average presence
+        </h2>
+        <p className="glass-stat mt-4 text-[40px] leading-none tabular-nums text-[#0E0E11]">
+          {ready && total > 0 ? `${avgPercent}%` : "—"}
+        </p>
+        <div
+          className="mt-4 h-2 w-full overflow-hidden rounded-full bg-black/10"
+          role="img"
+          aria-label={`${avgPercent}% average presence`}
+        >
+          <div
+            className="h-full origin-left rounded-full bg-[#67C23A] transition-transform duration-300 ease-out"
+            style={{ transform: `scaleX(${avgPercent / 100})` }}
+          />
+        </div>
+        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#62626a]">
+          {!ready
+            ? waitingLabel(activeFeature, cameraMode, modelStatus)
+            : total === 0
+              ? "No people added yet"
+              : `${insideCount} of ${total} ${total === 1 ? "person" : "people"} inside right now`}
+        </p>
+      </section>
+    );
+  }
 
   if (activeFeature === "facerec") {
     const total = ready ? stats.count : null;
@@ -2459,6 +2818,10 @@ export function ActiveModeCard({
     title = "Head detection & count";
     description =
       "Detects every head, gives each one a stable ID and a live timer above it, and lists each head with a snapshot, ID and time in frame on the right.";
+  } else if (activeFeature === "attendance") {
+    title = "Attendance";
+    description =
+      "Add people photos once, then check-ins and check-outs are logged automatically. First seen, last seen, time inside and presence percentage update live.";
   } else if (activeFeature === "facerec") {
     title = "Face recognition";
     description =
@@ -2659,6 +3022,15 @@ export function ModelEngineCard({
       "Head detection",
       statusRow,
       "Head IDs + timers + snapshots",
+      "Runs locally in this browser",
+    ];
+  } else if (activeFeature === "attendance") {
+    const statusRow =
+      latency !== null ? `${latency} ms latency` : "Measuring latency…";
+    rows = [
+      "Face detection",
+      statusRow,
+      "Check-in / check-out tracking",
       "Runs locally in this browser",
     ];
   } else if (activeFeature === "facerec") {
