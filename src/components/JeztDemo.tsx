@@ -23,6 +23,7 @@ import {
   type ActiveMode,
   type FeatureId,
 } from "@/lib/features";
+import { BRAND_LOGO_COMPACT_SRC } from "@/lib/brand";
 import { formatSeconds } from "@/lib/seat";
 import { formatTrackId } from "@/lib/tracker";
 import { AppSidebar } from "./AppSidebar";
@@ -316,9 +317,13 @@ export function JeztDemo() {
             </div>
           ) : null}
 
-          <span className="font-display text-[17px] font-semibold leading-none tracking-[-0.02em] text-[#0E0E11] lg:hidden">
-            JEZT AI
-          </span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={BRAND_LOGO_COMPACT_SRC}
+            alt="JEZT Technologies"
+            draggable={false}
+            className="h-[22px] w-auto shrink-0 select-none object-contain lg:hidden"
+          />
 
           <div className="relative hidden min-w-0 w-full max-w-[360px] md:block">
             <MagnifyingGlass

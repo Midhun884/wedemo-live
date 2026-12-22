@@ -25,6 +25,7 @@ import {
   type HealthState,
   type ModelStatus,
 } from "@/hooks/useVisionDemo";
+import { BRAND_LOGO_COMPACT_SRC } from "@/lib/brand";
 import {
   FACE_MODES,
   OBJECT_MODES,
@@ -662,6 +663,17 @@ export function CameraCard({
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 z-10 h-full w-full"
           />
+
+          {/* Brand watermark inside the live stream */}
+          <div className="pointer-events-none absolute bottom-3 right-3 z-20 inline-flex items-center rounded-full border border-white/60 bg-white/90 px-2.5 py-1.5 shadow-[0_12px_26px_-14px_rgba(0,0,0,0.6)] backdrop-blur-md">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={BRAND_LOGO_COMPACT_SRC}
+              alt="JEZT Technologies"
+              draggable={false}
+              className="h-[18px] w-auto select-none object-contain sm:h-[20px]"
+            />
+          </div>
 
           {modeBadge && overlay === null ? (
             <div className="pointer-events-none absolute left-3 top-3 z-20 inline-flex items-center gap-2 rounded-[18px] border border-[#CDE8BD] bg-[#F3FBEE]/95 px-3 py-1.5 text-[12.5px] font-medium leading-none text-[#2D5A24] shadow-[0_12px_26px_-14px_rgba(16,16,32,0.45)]">

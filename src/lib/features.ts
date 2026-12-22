@@ -27,12 +27,20 @@ export interface FeatureMeta {
   detectionLabel: string;
 }
 
+/** Active capabilities, ordered by the category groups shown in the rail. */
 export const FEATURES: readonly FeatureMeta[] = [
+  // Feed
   {
     id: "live",
     name: "Live Feed",
     detectionLabel: "Live Feed",
   },
+  {
+    id: "health",
+    name: "Camera Health",
+    detectionLabel: "Camera Health",
+  },
+  // Detections
   {
     id: "object",
     name: "Object Detection",
@@ -44,24 +52,9 @@ export const FEATURES: readonly FeatureMeta[] = [
     detectionLabel: "Face Detection",
   },
   {
-    id: "facerec",
-    name: "Face Recognition",
-    detectionLabel: "Face Recognition",
-  },
-  {
-    id: "blacklist",
-    name: "Blacklist",
-    detectionLabel: "Blacklist",
-  },
-  {
     id: "roi",
     name: "ROI Detection",
     detectionLabel: "ROI Detection",
-  },
-  {
-    id: "health",
-    name: "Camera Health",
-    detectionLabel: "Camera Health",
   },
   {
     id: "heatmap",
@@ -84,11 +77,6 @@ export const FEATURES: readonly FeatureMeta[] = [
     detectionLabel: "Head Count",
   },
   {
-    id: "deepsort",
-    name: "DeepSORT Tracking",
-    detectionLabel: "DeepSORT Tracking",
-  },
-  {
     id: "intrusion",
     name: "Intrusion",
     detectionLabel: "Intrusion",
@@ -97,6 +85,59 @@ export const FEATURES: readonly FeatureMeta[] = [
     id: "staff",
     name: "Staff Missing",
     detectionLabel: "Staff Missing",
+  },
+  // Face Recognition
+  {
+    id: "facerec",
+    name: "Face Recognition",
+    detectionLabel: "Face Recognition",
+  },
+  {
+    id: "blacklist",
+    name: "Blacklist",
+    detectionLabel: "Blacklist",
+  },
+  {
+    id: "deepsort",
+    name: "DeepSORT Tracking",
+    detectionLabel: "DeepSORT Tracking",
+  },
+] as const;
+
+export type FeatureCategoryId = "feed" | "detections" | "recognition";
+
+export interface FeatureGroupMeta {
+  id: FeatureCategoryId;
+  label: string;
+  ids: readonly FeatureId[];
+}
+
+/** Sidebar categories: Feed, Detections and Face Recognition. */
+export const FEATURE_GROUPS: readonly FeatureGroupMeta[] = [
+  {
+    id: "feed",
+    label: "Feed",
+    ids: ["live", "health"],
+  },
+  {
+    id: "detections",
+    label: "Detections",
+    ids: [
+      "object",
+      "face",
+      "roi",
+      "heatmap",
+      "seat",
+      "waiting",
+      "headcount",
+      "intrusion",
+      "staff",
+    ],
+  },
+  {
+    id: "recognition",
+    label: "Face Recognition",
+    ids: ["facerec", "blacklist", "deepsort"],
   },
 ] as const;
 
