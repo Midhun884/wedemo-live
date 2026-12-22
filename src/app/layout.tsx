@@ -22,12 +22,12 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "JEZT AI — Live Vision Demo",
+  title: "JEZT.IN — Live Vision Demo",
   description:
-    "See JEZT AI object detection and face detection running live on your webcam. On-device computer vision that turns ordinary cameras into intelligent sensors.",
-  applicationName: "JEZT AI Vision Demo",
+    "See JEZT.IN object detection and face detection running live on your webcam. On-device computer vision that turns ordinary cameras into intelligent sensors.",
+  applicationName: "JEZT.IN Vision Demo",
   keywords: [
-    "JEZT AI",
+    "JEZT.IN",
     "JEZT Eye Pro",
     "object detection",
     "face detection",
@@ -36,22 +36,22 @@ export const metadata: Metadata = {
   ],
   robots: { index: false, follow: false },
   openGraph: {
-    title: "JEZT AI — Live Vision Demo",
+    title: "JEZT.IN — Live Vision Demo",
     description:
-      "Object detection and face detection, running live on your webcam. Powered by JEZT AI.",
-    siteName: "JEZT AI",
+      "Object detection and face detection, running live on your webcam. Powered by JEZT.IN.",
+    siteName: "JEZT.IN",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
-    title: "JEZT AI — Live Vision Demo",
+    title: "JEZT.IN — Live Vision Demo",
     description:
-      "Object detection and face detection, running live on your webcam. Powered by JEZT AI.",
+      "Object detection and face detection, running live on your webcam. Powered by JEZT.IN.",
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f3f5f2",
+  themeColor: "#dcdce0",
   colorScheme: "light",
   width: "device-width",
   initialScale: 1,
@@ -77,7 +77,7 @@ export default function RootLayout({
           crossOrigin="anonymous"
         />
       </head>
-      <body className="h-full bg-[#F3F5F2] font-sans text-[#1C1F1C]">
+      <body className="h-full bg-[#dcdce0] font-sans text-[#0E0E11]">
         {children}
       </body>
     </html>

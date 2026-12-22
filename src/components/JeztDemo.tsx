@@ -409,12 +409,12 @@ export function JeztDemo() {
             </span>
 
             <a
-              href="https://www.jezt.ai"
+              href="https://jezt.in"
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-[#0B0B0C] px-4 text-[13px] font-medium text-white shadow-[0_14px_28px_-16px_rgba(0,0,0,0.75)] transition-colors duration-150 hover:bg-[#232326]"
             >
-              jezt.ai
+              jezt.in
               <ArrowUpRight size={13} weight="bold" aria-hidden="true" />
             </a>
 
@@ -542,7 +542,7 @@ export function JeztDemo() {
             <div className="mb-4 flex flex-wrap items-end justify-between gap-3 px-1">
               <div className="min-w-0">
                 <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-[#77777f]">
-                  JEZT AI · Local vision
+                  JEZT.IN · Local vision
                 </p>
                 <h1 className="mt-1.5 truncate font-display text-[30px] font-light leading-none tracking-[-0.035em] text-[#0c0c0f] sm:text-[38px]">
                   {getFeature(activeFeature).name}

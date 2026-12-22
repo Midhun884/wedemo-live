@@ -49,6 +49,7 @@ import {
   type RecognitionContext,
   type RoiModel,
 } from "@/lib/features";
+import { BRAND_LOGO_COMPACT_SRC } from "@/lib/brand";
 import { pointInPolygon } from "@/lib/polygon";
 import {
   HEALTH_HEIGHT,
@@ -745,6 +746,7 @@ export function useVisionDemo(): VisionDemoController {
   const canvasSizeRef = useRef({ width: 0, height: 0 });
   const lastSceneRef = useRef<SceneSnapshot | null>(null);
   const paintRef = useRef<() => void>(() => undefined);
+  const watermarkRef = useRef<HTMLImageElement | null>(null);
   const statsFeatureRef = useRef<FeatureId | null>(null);
   const eventIdRef = useRef(0);
   const eventCooldownRef = useRef<Map<string, number>>(new Map());
@@ -2796,6 +2798,21 @@ export function useVisionDemo(): VisionDemoController {
     };
   }, [faceApiStatus]);
 
+  // Transparent JEZT watermark drawn straight onto the feed canvas, so it is
+  // part of every painted frame even when the feed is cropped or captured.
+  useEffect(() => {
+    const image = new Image();
+    image.decoding = "async";
+    image.onload = () => {
+      watermarkRef.current = image;
+      paintRef.current();
+    };
+    image.src = BRAND_LOGO_COMPACT_SRC;
+    return () => {
+      image.onload = null;
+    };
+  }, []);
+
   // Canvas sizing, crisp DPR rendering and repaint on layout changes.
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -2923,6 +2940,31 @@ export function useVisionDemo(): VisionDemoController {
           size.height,
           heatGridRef.current,
         );
+      }
+
+      // Transparent brand watermark in the bottom-right corner of the feed.
+      // A soft white halo keeps the purple wordmark readable on dark video
+      // without adding a background box.
+      const watermark = watermarkRef.current;
+      if (watermark && watermark.complete && watermark.naturalWidth > 0) {
+        const compact = size.width < 520;
+        const logoHeight = compact ? 18 : 23;
+        const logoWidth =
+          (watermark.naturalWidth / watermark.naturalHeight) * logoHeight;
+        const pad = compact ? 10 : 16;
+        const x = size.width - logoWidth - pad;
+        const y = size.height - logoHeight - pad;
+        context.save();
+        context.globalAlpha = 0.92;
+        context.shadowColor = "rgba(255,255,255,0.8)";
+        context.shadowBlur = compact ? 6 : 9;
+        context.shadowOffsetX = 0;
+        context.shadowOffsetY = 0;
+        context.drawImage(watermark, x, y, logoWidth, logoHeight);
+        context.shadowColor = "transparent";
+        context.shadowBlur = 0;
+        context.drawImage(watermark, x, y, logoWidth, logoHeight);
+        context.restore();
       }
     };
 
