@@ -350,7 +350,7 @@ export function CameraCard({
   const showHeatHud =
     activeFeature === "heatmap" && isLive && !paused && overlay === null;
   const faceEnrollActive =
-    (activeFeature === "face" || activeFeature === "blacklist") &&
+    (activeFeature === "facerec" || activeFeature === "blacklist") &&
     faceEnrolling &&
     isLive &&
     !paused &&
@@ -937,7 +937,11 @@ export function CameraCard({
                   ? resultsReady
                     ? "Head Count running"
                     : ""
-                  : activeFeature === "blacklist"
+                  : activeFeature === "facerec"
+                    ? resultsReady
+                      ? "Face recognition running"
+                      : ""
+                    : activeFeature === "blacklist"
                     ? resultsReady
                       ? blacklistAlert
                         ? "Blacklisted person detected"

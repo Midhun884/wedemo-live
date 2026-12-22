@@ -110,6 +110,8 @@ export function LiveDetectionsCard({
   intrusionAreasCount,
   intrusionAlerts,
   staffStatus,
+  activeRecognitions,
+  registeredPeople,
 }: {
   activeFeature: FeatureId;
   activeMode: ActiveMode;
@@ -128,6 +130,8 @@ export function LiveDetectionsCard({
   intrusionAreasCount: number;
   intrusionAlerts: IntrusionAreaAlert[];
   staffStatus: StaffStatus;
+  activeRecognitions: PersonPresence[];
+  registeredPeople: RegisteredPerson[];
 }) {
   if (activeFeature === "live") {
     const ready = isReady(activeFeature, cameraMode, modelStatus, stats);
@@ -302,6 +306,48 @@ export function LiveDetectionsCard({
           }`}
         >
           {state}
+        </p>
+        <p className="mt-2 text-[13px] leading-[1.45] text-[#62626a]">
+          {summary}
+        </p>
+      </section>
+    );
+  }
+
+  if (activeFeature === "facerec") {
+    const ready = isReady(activeFeature, cameraMode, modelStatus, stats);
+    const recognized = ready ? activeRecognitions.length : null;
+    const faces = ready ? stats.count : null;
+    const recognizedNames = activeRecognitions
+      .slice(0, 2)
+      .map((item) => {
+        const person = registeredPeople.find(
+          (entry) => entry.id === item.personId,
+        );
+        return person ? `${person.name} · ${item.accuracy}%` : null;
+      })
+      .filter((item): item is string => Boolean(item));
+    const summary = !ready
+      ? waitingLabel(activeFeature, cameraMode, modelStatus)
+      : activeRecognitions.length === 0
+        ? faces === 0
+          ? "No faces detected"
+          : `${faces} ${faces === 1 ? "face" : "faces"} in frame · no registered match yet`
+        : recognizedNames.join(" · ") ||
+          `${activeRecognitions.length} recognized`;
+
+    return (
+      <section aria-label="Recognized people" className={CARD}>
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
+          Recognized people
+        </h2>
+        <p className="glass-stat mt-3.5 text-[42px] leading-none tabular-nums text-[#0E0E11]">
+          {recognized ?? "—"}
+          {ready && faces !== null ? (
+            <span className="ml-1.5 text-[18px] font-medium tracking-normal text-[#8a8a93]">
+              / {faces} {faces === 1 ? "face" : "faces"}
+            </span>
+          ) : null}
         </p>
         <p className="mt-2 text-[13px] leading-[1.45] text-[#62626a]">
           {summary}
@@ -1850,6 +1896,7 @@ export function FrameCountCard({
   intrusionAreasCount,
   intrusionAlerts,
   staffStatus,
+  activeRecognitions,
 }: {
   activeFeature: FeatureId;
   activeMode: ActiveMode;
@@ -1869,8 +1916,43 @@ export function FrameCountCard({
   intrusionAreasCount: number;
   intrusionAlerts: IntrusionAreaAlert[];
   staffStatus: StaffStatus;
+  activeRecognitions: PersonPresence[];
 }) {
   const ready = isReady(activeFeature, cameraMode, modelStatus, stats);
+
+  if (activeFeature === "facerec") {
+    const total = ready ? stats.count : null;
+    const ratio = total && total > 0 ? 1 : 0;
+    return (
+      <section aria-label="Faces in frame" className={`${CARD} flex flex-col`}>
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
+          Faces in frame
+        </h2>
+        <p className="glass-stat mt-4 text-[40px] leading-none tabular-nums text-[#0E0E11]">
+          {total ?? "—"}
+        </p>
+        <div
+          className="mt-4 h-2 w-full overflow-hidden rounded-full bg-black/10"
+          role="img"
+          aria-label={`${total ?? 0} faces in frame`}
+        >
+          <div
+            className="h-full origin-left rounded-full bg-[#67C23A] transition-transform duration-300 ease-out"
+            style={{ transform: `scaleX(${ratio})` }}
+          />
+        </div>
+        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#62626a]">
+          {!ready
+            ? waitingLabel(activeFeature, cameraMode, modelStatus)
+            : total === 0
+              ? "No faces detected yet"
+              : activeRecognitions.length > 0
+                ? `${activeRecognitions.length} ${activeRecognitions.length === 1 ? "person" : "people"} recognized · ${total} ${total === 1 ? "face" : "faces"} in frame`
+                : "No registered match yet"}
+        </p>
+      </section>
+    );
+  }
 
   if (activeFeature === "blacklist") {
     const count = ready ? stats.count : null;
@@ -2377,6 +2459,10 @@ export function ActiveModeCard({
     title = "Head detection & count";
     description =
       "Detects every head, gives each one a stable ID and a live timer above it, and lists each head with a snapshot, ID and time in frame on the right.";
+  } else if (activeFeature === "facerec") {
+    title = "Face recognition";
+    description =
+      "Detects faces, matches them against registered people with face-api.js and shows each person's name and accuracy on the live feed.";
   } else if (activeFeature === "blacklist") {
     title = "Blacklist watch";
     description =
@@ -2573,6 +2659,15 @@ export function ModelEngineCard({
       "Head detection",
       statusRow,
       "Head IDs + timers + snapshots",
+      "Runs locally in this browser",
+    ];
+  } else if (activeFeature === "facerec") {
+    const statusRow =
+      latency !== null ? `${latency} ms latency` : "Measuring latency…";
+    rows = [
+      "Face detection",
+      statusRow,
+      "face-api.js face matching",
       "Runs locally in this browser",
     ];
   } else if (activeFeature === "blacklist") {

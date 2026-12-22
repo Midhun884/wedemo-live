@@ -69,30 +69,31 @@ The Health score card shows a 0–100 score derived from the scene-change delta 
 
 ### Face Detection
 
-A sub-menu at the top of the feed switches between four modes:
+Detection only — no names or recognition run here. A sub-menu at the top of the feed switches between four modes:
 
-- **Detect** — draws a blue box, six red landmark dots (with no connecting lines), and a label on every face: `Face · ID 04` until that track is named, or `Meera · 89%` once it has been linked to a registered person (accuracy shown).
+- **Detect** — draws a blue box, six red landmark dots (with no connecting lines), and a label with a stable track ID on every face (`Face · ID 04`).
 - **Blur** — blurs every detected face for privacy, with no boxes or labels.
 - **Pixelate** — pixelates every detected face, with no boxes or labels.
-- **Count** — draws a blue box on every face with its track ID as the box number; a named track shows the person's name with accuracy instead.
+- **Count** — draws a blue box on every face with its track ID as the box number.
+- ROI Detection with the Face option is also detection-only.
 
-#### Face recognition with face-api.js (upload a photo or capture from the feed)
+### Face Recognition
 
-Face recognition uses **face-api.js** (`@vladmandic/face-api@1.7.15`): Tiny Face Detector, 68-point landmarks and the 128-D face recognition descriptor, loaded from jsDelivr and run locally.
+A separate section for recognising known people on the live feed. It uses **face-api.js** (`@vladmandic/face-api@1.7.15`): Tiny Face Detector, 68-point landmarks and the 128-D face recognition descriptor, loaded from jsDelivr and run locally. Live boxes, landmarks and tracking come from the same face detector used by Face Detection.
 
-The **People** card sits in the right column under Recent events whenever Face Detection is active:
+The **People** card sits in the right column under Recent events whenever Face Recognition is active:
 
 1. **Upload photo** — choose a clear JPG/PNG/WebP of one person. The photo is re-framed on a padded square canvas and checked at a few scales/input sizes so tight crops are still detected. With a face found, a preview and name field appear; enter a name and choose **Save person** (up to 24 characters; saving the same name updates that person). If no face is found, the card explains that and nothing is saved.
-2. **Register face from feed** — alternatively click a face in the live feed to capture its photo + descriptor (switches to Detect mode if needed).
-3. Live faces are compared with registered people about every 220 ms. When the **same track ID matches the same person three times** (Euclidean descriptor distance ≤ 0.55), the track is named and every box reads `Meera · 89%`. The People list shows the photo, name and `In frame · 89% accuracy` while that person is on camera, or `Not in frame`.
+2. **Register face from feed** — alternatively choose the button, then click a face in the live feed to capture its photo + descriptor.
+3. Live faces are compared with registered people about every 220 ms. When the **same track ID matches the same person three times** (Euclidean descriptor distance ≤ 0.55), the track is named and its box reads `Meera · 89%`; unknown faces keep `Face · ID 04`. The People list shows the photo, name and `In frame · 89% accuracy` while that person is on camera, or `Not in frame`.
 4. Accuracy = `round((1 − distance / (2 × 0.55)) × 100)`: an identical face is 100%, the match threshold sits at 50%.
+5. Cards: **Recognized people** (number matched / faces in frame and names with accuracy), **Faces in frame**, **Active mode** and **Processing** rows for face detection and face-api.js face matching. Events: `Meera recognized · 89% · ID 04`, `Face registered: Meera`, `Face updated: Meera`, `Person removed: Meera`.
 
 Details:
 
 - People, photos and descriptors are stored only in this browser (`localStorage`, key `jezt-registered-people-v2`) and survive a reload. Remove a person with `×`.
-- Recognition runs during Face Detection (Detect, Blur, Pixelate, Count), ROI Detection with the Face option, Blacklist and DeepSORT Tracking. Unknown faces still get stable track IDs.
-- Track bindings restart when you switch section or mode, pause/resume, or clear regions. Registered people remain.
-- Events: `Meera recognized · 89% · ID 04`, `Face registered: Meera`, `Face updated: Meera`, `Person removed: Meera`.
+- Recognition runs in Face Recognition, Blacklist and DeepSORT Tracking. Face Detection and ROI face detection stay detection-only.
+- Track bindings restart when you switch section or mode, or pause/resume. Registered people remain.
 
 ### Blacklist
 
@@ -177,9 +178,9 @@ Both sections detect **heads** with the `tinylens/head-detector-small` int8 ONNX
 
 - **Live detections / Live stream / Camera health / Live heat map** — count and breakdown for detection sections, a stream summary for Live Feed, the current Normal / Covered / Moved state for Camera Health, or the number of people feeding the heat map.
 - **Recent events** — a live log of detections, tracked IDs, face registration/recognition, ROI changes, heat resets, cover/movement alerts, feature switches, mode changes, and pause/resume actions.
-- **Stream quality / Health score / People count / Face count / People in frame / Seat occupancy / Time rule / Waiting now / Longest wait / Head count / Heads in frame / Blacklist watch / Faces in frame / Live tracked faces / Captures stored / Photo match results / Intrusion alerts / Monitored areas / Staff coverage / Time without staff** — adapts to the active section. For Live Feed it shows the real camera resolution (for example `720p`); for Camera Health it shows a 0–100 health score; for Seat Occupancy it shows occupied / total seats and the seconds rule; for Person Waiting / Head Count it shows wait timers, snapshots and counts; for Blacklist it counts blacklisted matches and faces in frame; for DeepSORT Tracking it shows tracked faces, stored captures and matches for an uploaded photo; for Intrusion it shows active intruders and marked areas; for Staff Missing it shows coverage state and time without staff.
+- **Stream quality / Health score / People count / Face count / Recognized people / People in frame / Seat occupancy / Time rule / Waiting now / Longest wait / Head count / Heads in frame / Blacklist watch / Faces in frame / Live tracked faces / Captures stored / Photo match results / Intrusion alerts / Monitored areas / Staff coverage / Time without staff** — adapts to the active section. Face Recognition shows the number of recognized people out of the faces in frame, plus names and accuracy. For Live Feed it shows the real camera resolution (for example `720p`); for Camera Health it shows a 0–100 health score; for Seat Occupancy it shows occupied / total seats and the seconds rule; for Person Waiting / Head Count it shows wait timers, snapshots and counts; for Blacklist it counts blacklisted matches and faces in frame; for DeepSORT Tracking it shows tracked faces, stored captures and matches for an uploaded photo; for Intrusion it shows active intruders and marked areas; for Staff Missing it shows coverage state and time without staff.
 - **Active mode / Camera health** — describes the selected feed mode in plain language, or the camera-health state with a Reset baseline action. Heat Map also shows the ramp legend and a Reset heat action. Seat Occupancy describes the active seat rule.
-- **Classes** (Object Detection), **Regions** (ROI Detection), **People** (Face Detection), **Blacklist**, **Captured faces** (DeepSORT Tracking), **Seats** (Seat Occupancy), **People waiting** (Person Waiting), **Heads in frame** (Head Count), **Intrusion areas** (Intrusion) and **Designated area** (Staff Missing) — contextual cards in the right column under Recent events, with photos for people, blacklist entries and captured faces.
+- **Classes** (Object Detection), **Regions** (ROI Detection), **People** (Face Recognition), **Blacklist**, **Captured faces** (DeepSORT Tracking), **Seats** (Seat Occupancy), **People waiting** (Person Waiting), **Heads in frame** (Head Count), **Intrusion areas** (Intrusion) and **Designated area** (Staff Missing) — contextual cards in the right column under Recent events, with photos for people, blacklist entries and captured faces.
 - **Processing** — local processing summary, measured latency, stable ID tracking row for object sections, head detection rows for Person Waiting / Head Count, face matching rows for Blacklist, capture/search rows for DeepSORT Tracking, area checks for Intrusion / Staff Missing, and heuristic analysis row for Camera Health.
 - **Local processing** — Pause / Resume feed, local frame rate, and Collapse sidebar.
 
@@ -296,5 +297,5 @@ The favicon in `src/app/icon.png` is derived from the supplied JEZT mark.
 - A short **Live AI camera demo** panel above the dashboard explains what the page does and how to use it: allow camera access, pick a capability on the left, use the mode tabs above the feed, draw regions or seats on the feed, and open Camera Health for cover or movement alerts.
 - The capability rail is a drawer below 1024px and a static rail above it.
 - Typography: Sora for the wordmark, IBM Plex Sans for interface text, JetBrains Mono for timecode and event timestamps.
-- Object and face detection confidence scores are intentionally not shown. The only percentages are the face-recognition **match accuracy** requested for uploaded photos (Face Detection and Blacklist).
+- Object and face detection confidence scores are intentionally not shown. The only percentages are the face-recognition **match accuracy** requested for uploaded photos (Face Recognition and Blacklist).
 - Object overlays use green boxes and labels; Face overlays use blue boxes and labels with red landmark dots, turning red for blacklisted matches; polygon areas use amber, green and red outlines.

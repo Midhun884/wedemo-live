@@ -153,6 +153,7 @@ export function JeztDemo() {
         ? faceMode
         : activeFeature === "roi" ||
             activeFeature === "heatmap" ||
+            activeFeature === "facerec" ||
             activeFeature === "seat" ||
             activeFeature === "waiting" ||
             activeFeature === "headcount" ||
@@ -644,6 +645,8 @@ export function JeztDemo() {
                     intrusionAreasCount={intrusionAreas.length}
                     intrusionAlerts={intrusionAlerts}
                     staffStatus={staffStatus}
+                    activeRecognitions={activeRecognitions}
+                    registeredPeople={registeredPeople}
                   />
                 </div>
                 <RecentEventsCard events={events} />
@@ -666,7 +669,7 @@ export function JeztDemo() {
                     />
                   </div>
                 ) : null}
-                {activeFeature === "face" ? (
+                {activeFeature === "facerec" ? (
                   <div className="sm:col-span-2 xl:col-span-1">
                     <PeopleCard
                       registeredPeople={registeredPeople}
@@ -796,6 +799,7 @@ export function JeztDemo() {
                   intrusionAreasCount={intrusionAreas.length}
                   intrusionAlerts={intrusionAlerts}
                   staffStatus={staffStatus}
+                  activeRecognitions={activeRecognitions}
                 />
               </div>
               {activeFeature === "health" ? (

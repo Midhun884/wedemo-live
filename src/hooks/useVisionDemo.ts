@@ -1136,9 +1136,11 @@ export function useVisionDemo(): VisionDemoController {
                             ? "Intrusion enabled"
                             : feature === "staff"
                               ? "Staff Missing enabled"
-                              : feature === "face"
-                                ? "Face Detection enabled"
-                                : "Object Detection enabled";
+                              : feature === "facerec"
+                                ? "Face Recognition enabled"
+                                : feature === "face"
+                                  ? "Face Detection enabled"
+                                  : "Object Detection enabled";
       pushEvents([{ tone: "amber", text }]);
     },
     [pushEvents, resetVisualState],
@@ -1642,20 +1644,14 @@ export function useVisionDemo(): VisionDemoController {
 
   const startFaceEnrollment = useCallback(() => {
     const feature = activeFeatureRef.current;
-    if (feature !== "face" && feature !== "blacklist") return;
+    if (feature !== "facerec" && feature !== "blacklist") return;
 
     setPendingRegistration(null);
     setPhotoError(null);
-    if (feature === "face" && faceModeRef.current !== "detect") {
-      faceModeRef.current = "detect";
-      setFaceModeState("detect");
-      resetVisualState();
-    }
-
     faceEnrollingRef.current = true;
     setFaceEnrollingState(true);
     pushEvents([{ tone: "amber", text: "Registration mode — click a face" }]);
-  }, [pushEvents, resetVisualState]);
+  }, [pushEvents]);
 
   const cancelFaceEnrollment = useCallback(() => {
     faceEnrollingRef.current = false;
@@ -1667,7 +1663,7 @@ export function useVisionDemo(): VisionDemoController {
       const feature = activeFeatureRef.current;
       if (
         !faceEnrollingRef.current ||
-        (feature !== "face" && feature !== "blacklist")
+        (feature !== "facerec" && feature !== "blacklist")
       ) {
         return;
       }
@@ -2510,10 +2506,7 @@ export function useVisionDemo(): VisionDemoController {
     const step = async () => {
       if (cancelled) return;
       const feature = activeFeatureRef.current;
-      const context = recognitionContextForFeature(
-        feature,
-        roiModelRef.current,
-      );
+      const context = recognitionContextForFeature(feature);
       const session = faceApiRef.current;
       const video = videoRef.current;
       const wants =
@@ -3553,7 +3546,7 @@ export function useVisionDemo(): VisionDemoController {
           const trackedFaces = getFaceTracker().update(targets, now / 1000);
           targets = trackedFaces;
 
-          const context = recognitionContextForFeature(feature, roiModelNow);
+          const context = recognitionContextForFeature(feature);
           const bindings = faceBindingsRef.current;
           const recognitionList: Array<{
             id: string;
@@ -3813,7 +3806,7 @@ export function useVisionDemo(): VisionDemoController {
                 trackId: item.trackId,
               })),
             );
-          } else if (feature === "face" || feature === "roi") {
+          } else if (feature === "facerec") {
             setBlacklistAlerts([]);
             setActiveRecognitions(
               personRecognition(registeredPeopleRef.current).map((item) => ({

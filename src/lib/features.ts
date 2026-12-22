@@ -2,6 +2,7 @@ export type FeatureId =
   | "live"
   | "object"
   | "face"
+  | "facerec"
   | "roi"
   | "health"
   | "heatmap"
@@ -41,6 +42,11 @@ export const FEATURES: readonly FeatureMeta[] = [
     id: "face",
     name: "Face Detection",
     detectionLabel: "Face Detection",
+  },
+  {
+    id: "facerec",
+    name: "Face Recognition",
+    detectionLabel: "Face Recognition",
   },
   {
     id: "blacklist",
@@ -247,22 +253,30 @@ export function modelIdForFeature(
   roiModel: RoiModel = "object",
 ): ModelId {
   if (id === "waiting" || id === "headcount") return "head";
-  if (id === "face" || id === "blacklist" || id === "deepsort") return "face";
+  if (
+    id === "face" ||
+    id === "facerec" ||
+    id === "blacklist" ||
+    id === "deepsort"
+  ) {
+    return "face";
+  }
   if (id === "roi") return roiModel === "face" ? "face" : "object";
   return "object";
 }
 
-export type RecognitionContext = "people" | "blacklist" | "deepsort" | "roi";
+export type RecognitionContext = "people" | "blacklist" | "deepsort";
 
-/** Which face list face-api.js should compare live faces against, if any. */
+/**
+ * Which face list face-api.js should compare live faces against, if any.
+ * Face Detection and ROI face detection are detection-only.
+ */
 export function recognitionContextForFeature(
   id: FeatureId,
-  roiModel: RoiModel = "object",
 ): RecognitionContext | null {
-  if (id === "face") return "people";
+  if (id === "facerec") return "people";
   if (id === "blacklist") return "blacklist";
   if (id === "deepsort") return "deepsort";
-  if (id === "roi" && roiModel === "face") return "roi";
   return null;
 }
 
@@ -279,7 +293,14 @@ export function kindForFeature(
 ): DetectionKind | null {
   if (id === "live" || id === "health") return null;
   if (id === "roi") return roiModel === "face" ? "face" : "object";
-  if (id === "face" || id === "blacklist" || id === "deepsort") return "face";
+  if (
+    id === "face" ||
+    id === "facerec" ||
+    id === "blacklist" ||
+    id === "deepsort"
+  ) {
+    return "face";
+  }
   return "object";
 }
 
