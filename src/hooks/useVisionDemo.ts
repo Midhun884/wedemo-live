@@ -2965,6 +2965,30 @@ export function useVisionDemo(): VisionDemoController {
         context.shadowBlur = 0;
         context.drawImage(watermark, x, y, logoWidth, logoHeight);
         context.restore();
+
+        // Larger, faint watermark centred on the feed as well.
+        const centerWidth = Math.max(
+          compact ? 108 : 150,
+          Math.min(compact ? 190 : 300, size.width * (compact ? 0.34 : 0.36)),
+        );
+        const centerHeight =
+          centerWidth * (watermark.naturalHeight / watermark.naturalWidth);
+        const centerX = (size.width - centerWidth) / 2;
+        const centerY = (size.height - centerHeight) / 2;
+        context.save();
+        context.globalAlpha = compact ? 0.3 : 0.34;
+        context.shadowColor = "rgba(255,255,255,0.55)";
+        context.shadowBlur = compact ? 8 : 14;
+        context.shadowOffsetX = 0;
+        context.shadowOffsetY = 0;
+        context.drawImage(
+          watermark,
+          centerX,
+          centerY,
+          centerWidth,
+          centerHeight,
+        );
+        context.restore();
       }
     };
 
