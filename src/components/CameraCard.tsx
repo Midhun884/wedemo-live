@@ -157,7 +157,7 @@ function ModeTabs({
     <div
       role="group"
       aria-label={activeFeature === "face" ? "Face feed mode" : "Object feed mode"}
-      className="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-[9px] border border-[#E3E7E1] bg-[#F1F3EF] p-0.5"
+      className="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full border border-white/70 bg-black/[0.06] p-0.5"
     >
       {modes.map((mode) => {
         const selected = mode.id === selectedMode;
@@ -170,10 +170,10 @@ function ModeTabs({
               if (activeFeature === "face") onSelectFaceMode(mode.id as FaceMode);
               else onSelectObjectMode(mode.id as ObjectMode);
             }}
-            className={`inline-flex h-9 shrink-0 items-center rounded-[7px] px-3 text-[12.5px] transition-colors duration-150 sm:h-8 ${
+            className={`inline-flex h-9 shrink-0 items-center rounded-[14px] px-3 text-[12.5px] transition-colors duration-150 sm:h-8 ${
               selected
-                ? "bg-white font-medium text-[#1B1F1B] shadow-[0_1px_2px_rgba(20,28,20,0.08)]"
-                : "text-[#6B726B] hover:text-[#1B1F1B]"
+                ? "bg-[#0B0B0C] font-medium text-white shadow-[0_10px_20px_-12px_rgba(0,0,0,0.7)]"
+                : "text-[#62626a] hover:text-[#0E0E11]"
             }`}
           >
             {mode.label}
@@ -450,7 +450,7 @@ export function CameraCard({
   return (
     <section
       aria-label="Live camera"
-      className="flex flex-col rounded-[12px] border border-[#E3E7E1] bg-white p-4 shadow-[0_1px_2px_rgba(20,28,20,0.04)] sm:p-5"
+      className="glass-card flex flex-col rounded-[30px] p-4 sm:p-6"
     >
       <header className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="flex min-w-0 items-center gap-2 text-[15px] leading-none">
@@ -458,10 +458,10 @@ export function CameraCard({
             aria-hidden="true"
             className={`h-[9px] w-[9px] shrink-0 rounded-full ${dotClass}`}
           />
-          <span className="font-medium text-[#1B1F1B]">{statusWord}</span>
+          <span className="font-medium text-[#0E0E11]">{statusWord}</span>
           {activeFeature !== "live" ? (
             <>
-              <span aria-hidden="true" className="text-[#B4BAB4]">
+              <span aria-hidden="true" className="text-[#b0b0b8]">
                 ·
               </span>
               <span className="truncate text-[#2E332E]">
@@ -469,16 +469,16 @@ export function CameraCard({
               </span>
             </>
           ) : null}
-          <span aria-hidden="true" className="hidden text-[#B4BAB4] sm:inline">
+          <span aria-hidden="true" className="hidden text-[#b0b0b8] sm:inline">
             ·
           </span>
-          <span className="hidden whitespace-nowrap font-mono text-[12.5px] text-[#646B64] sm:inline">
+          <span className="hidden whitespace-nowrap font-mono text-[12.5px] text-[#5a5a62] sm:inline">
             CAM 01
           </span>
-          <span aria-hidden="true" className="text-[#B4BAB4]">
+          <span aria-hidden="true" className="text-[#b0b0b8]">
             ·
           </span>
-          <LiveClock className="whitespace-nowrap font-mono text-[12.5px] tabular-nums text-[#3F453F]" />
+          <LiveClock className="whitespace-nowrap font-mono text-[12.5px] tabular-nums text-[#2a2a30]" />
         </div>
 
         <ModeTabs
@@ -495,7 +495,7 @@ export function CameraCard({
           <div
             role="group"
             aria-label="ROI detection type"
-            className="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-[9px] border border-[#E3E7E1] bg-[#F1F3EF] p-0.5"
+            className="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full border border-white/70 bg-black/[0.06] p-0.5"
           >
             {ROI_MODELS.map((model) => {
               const selected = roiModel === model.id;
@@ -505,10 +505,10 @@ export function CameraCard({
                   type="button"
                   aria-pressed={selected}
                   onClick={() => onSelectRoiModel(model.id)}
-                  className={`inline-flex h-9 shrink-0 items-center rounded-[7px] px-3 text-[12.5px] transition-colors duration-150 sm:h-8 ${
+                  className={`inline-flex h-9 shrink-0 items-center rounded-[14px] px-3 text-[12.5px] transition-colors duration-150 sm:h-8 ${
                     selected
-                      ? "bg-white font-medium text-[#1B1F1B] shadow-[0_1px_2px_rgba(20,28,20,0.08)]"
-                      : "text-[#6B726B] hover:text-[#1B1F1B]"
+                      ? "bg-[#0B0B0C] font-medium text-white shadow-[0_10px_20px_-12px_rgba(0,0,0,0.7)]"
+                      : "text-[#62626a] hover:text-[#0E0E11]"
                   }`}
                 >
                   {model.label}
@@ -522,10 +522,10 @@ export function CameraCard({
               type="button"
               aria-pressed={roiDrawing}
               onClick={onToggleRoiDrawing}
-              className={`inline-flex h-9 items-center gap-1.5 rounded-[8px] border px-3 text-[12.5px] font-medium transition-colors duration-150 ${
+              className={`inline-flex h-9 items-center gap-1.5 rounded-[18px] border px-3 text-[12.5px] font-medium transition-colors duration-150 ${
                 roiDrawing
-                  ? "border-[#1D201D] bg-[#1D201D] text-white hover:bg-[#2B2F2B]"
-                  : "border-[#DDE2DC] bg-white text-[#2A2F2A] hover:bg-[#F1F3EF]"
+                  ? "border-[#0B0B0C] bg-[#0B0B0C] text-white hover:bg-[#232326]"
+                  : "border-white/80 bg-white/70 text-[#111114] hover:bg-white/90"
               }`}
             >
               <Selection size={14} weight="bold" aria-hidden="true" />
@@ -535,7 +535,7 @@ export function CameraCard({
               type="button"
               onClick={onClearRois}
               disabled={roisCount === 0}
-              className="inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-[#DDE2DC] bg-white px-3 text-[12.5px] font-medium text-[#4A514A] transition-colors duration-150 hover:bg-[#F1F3EF] disabled:cursor-default disabled:opacity-45"
+              className="inline-flex h-9 items-center gap-1.5 rounded-[18px] border border-white/80 bg-white/70 px-3 text-[12.5px] font-medium text-[#2A2A2F] transition-colors duration-150 hover:bg-white/90 disabled:cursor-default disabled:opacity-45"
             >
               <Trash size={14} aria-hidden="true" />
               Clear
@@ -546,7 +546,7 @@ export function CameraCard({
 
       {activeFeature === "seat" ? (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <span className="hidden text-[12.5px] leading-none text-[#6B726B] sm:inline">
+          <span className="hidden text-[12.5px] leading-none text-[#62626a] sm:inline">
             Mark each seat on the feed, then set the rule in Seats
           </span>
           <div className="ml-auto flex items-center gap-2">
@@ -554,10 +554,10 @@ export function CameraCard({
               type="button"
               aria-pressed={seatDrawing}
               onClick={onToggleSeatDrawing}
-              className={`inline-flex h-9 items-center gap-1.5 rounded-[8px] border px-3 text-[12.5px] font-medium transition-colors duration-150 ${
+              className={`inline-flex h-9 items-center gap-1.5 rounded-[18px] border px-3 text-[12.5px] font-medium transition-colors duration-150 ${
                 seatDrawing
-                  ? "border-[#1D201D] bg-[#1D201D] text-white hover:bg-[#2B2F2B]"
-                  : "border-[#DDE2DC] bg-white text-[#2A2F2A] hover:bg-[#F1F3EF]"
+                  ? "border-[#0B0B0C] bg-[#0B0B0C] text-white hover:bg-[#232326]"
+                  : "border-white/80 bg-white/70 text-[#111114] hover:bg-white/90"
               }`}
             >
               <Armchair size={14} weight="bold" aria-hidden="true" />
@@ -567,7 +567,7 @@ export function CameraCard({
               type="button"
               onClick={onClearSeats}
               disabled={seatsCount === 0}
-              className="inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-[#DDE2DC] bg-white px-3 text-[12.5px] font-medium text-[#4A514A] transition-colors duration-150 hover:bg-[#F1F3EF] disabled:cursor-default disabled:opacity-45"
+              className="inline-flex h-9 items-center gap-1.5 rounded-[18px] border border-white/80 bg-white/70 px-3 text-[12.5px] font-medium text-[#2A2A2F] transition-colors duration-150 hover:bg-white/90 disabled:cursor-default disabled:opacity-45"
             >
               <Trash size={14} aria-hidden="true" />
               Clear
@@ -578,7 +578,7 @@ export function CameraCard({
 
       {polygonFeature ? (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <span className="hidden text-[12.5px] leading-none text-[#6B726B] sm:inline">
+          <span className="hidden text-[12.5px] leading-none text-[#62626a] sm:inline">
             {polygonDrawing
               ? polygonDraftCount > 0
                 ? `${polygonDraftCount} ${polygonDraftCount === 1 ? "point" : "points"} placed · add more or finish the area`
@@ -594,7 +594,7 @@ export function CameraCard({
               type="button"
               onClick={onUndoPolygonPoint}
               disabled={!polygonDrawing || polygonDraftCount === 0}
-              className="inline-flex h-9 items-center rounded-[8px] border border-[#DDE2DC] bg-white px-3 text-[12.5px] font-medium text-[#4A514A] transition-colors duration-150 hover:bg-[#F1F3EF] disabled:cursor-default disabled:opacity-45"
+              className="inline-flex h-9 items-center rounded-[18px] border border-white/80 bg-white/70 px-3 text-[12.5px] font-medium text-[#2A2A2F] transition-colors duration-150 hover:bg-white/90 disabled:cursor-default disabled:opacity-45"
             >
               Undo point
             </button>
@@ -602,7 +602,7 @@ export function CameraCard({
               type="button"
               onClick={onFinishPolygon}
               disabled={!polygonDrawing || polygonDraftCount < 3}
-              className="inline-flex h-9 items-center gap-1.5 rounded-[8px] bg-[#1D201D] px-3 text-[12.5px] font-medium text-white transition-colors duration-150 hover:bg-[#2B2F2B] disabled:cursor-default disabled:bg-[#DDE1DC] disabled:text-[#8A918A]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-[18px] bg-[#0B0B0C] px-3 text-[12.5px] font-medium text-white transition-colors duration-150 hover:bg-[#232326] disabled:cursor-default disabled:bg-black/10 disabled:text-black/35"
             >
               Finish area
             </button>
@@ -610,10 +610,10 @@ export function CameraCard({
               type="button"
               aria-pressed={polygonDrawing}
               onClick={onTogglePolygonDrawing}
-              className={`inline-flex h-9 items-center gap-1.5 rounded-[8px] border px-3 text-[12.5px] font-medium transition-colors duration-150 ${
+              className={`inline-flex h-9 items-center gap-1.5 rounded-[18px] border px-3 text-[12.5px] font-medium transition-colors duration-150 ${
                 polygonDrawing
-                  ? "border-[#DDE2DC] bg-white text-[#4A514A] hover:bg-[#F1F3EF]"
-                  : "border-[#DDE2DC] bg-white text-[#2A2F2A] hover:bg-[#F1F3EF]"
+                  ? "border-white/80 bg-white/70 text-[#2A2A2F] hover:bg-white/90"
+                  : "border-white/80 bg-white/70 text-[#111114] hover:bg-white/90"
               }`}
             >
               {polygonDrawing ? "Cancel" : "Mark area"}
@@ -622,7 +622,7 @@ export function CameraCard({
         </div>
       ) : null}
 
-      <div className="flex flex-1 items-center">
+      <div className="flex flex-1 items-start pt-0.5">
         <div
           ref={stageRef}
           onPointerDown={handlePointerDown}
@@ -635,7 +635,7 @@ export function CameraCard({
               ? { touchAction: "none" }
               : undefined
           }
-          className={`relative w-full overflow-hidden rounded-[10px] bg-[#E9ECE7] ${
+          className={`relative w-full overflow-hidden rounded-[20px] bg-black/10 ${
             activeFeature === "object" ? "aspect-[4/3]" : "aspect-video"
           } ${
             roiInteractive ||
@@ -664,7 +664,7 @@ export function CameraCard({
           />
 
           {modeBadge && overlay === null ? (
-            <div className="pointer-events-none absolute left-3 top-3 z-20 inline-flex items-center gap-2 rounded-[8px] border border-[#CDE8BD] bg-[#F3FBEE]/95 px-3 py-1.5 text-[12.5px] font-medium leading-none text-[#2D5A24] shadow-[0_2px_6px_rgba(20,28,20,0.08)]">
+            <div className="pointer-events-none absolute left-3 top-3 z-20 inline-flex items-center gap-2 rounded-[18px] border border-[#CDE8BD] bg-[#F3FBEE]/95 px-3 py-1.5 text-[12.5px] font-medium leading-none text-[#2D5A24] shadow-[0_12px_26px_-14px_rgba(16,16,32,0.45)]">
               <span
                 aria-hidden="true"
                 className="h-1.5 w-1.5 rounded-full bg-[#67C23A]"
@@ -674,14 +674,14 @@ export function CameraCard({
           ) : null}
 
           {showRoiHint ? (
-            <div className="pointer-events-none absolute left-3 top-3 z-20 inline-flex items-center gap-2 rounded-[8px] border border-[#DDE2DC] bg-white/95 px-3 py-1.5 text-[12px] font-medium leading-none text-[#3F453F] shadow-[0_2px_6px_rgba(20,28,20,0.08)]">
+            <div className="pointer-events-none absolute left-3 top-3 z-20 inline-flex items-center gap-2 rounded-[18px] border border-white/80 bg-white/95 px-3 py-1.5 text-[12px] font-medium leading-none text-[#2a2a30] shadow-[0_12px_26px_-14px_rgba(16,16,32,0.45)]">
               <Selection size={13} weight="bold" aria-hidden="true" />
               Drag on the feed to draw a region
             </div>
           ) : null}
 
           {faceEnrollActive ? (
-            <div className="pointer-events-none absolute left-3 top-3 z-20 inline-flex items-center gap-2 rounded-[8px] border border-[#F1E0BC] bg-[#FEF8EA]/97 px-3 py-2 text-[12.5px] font-medium leading-none text-[#8A5A12] shadow-[0_2px_6px_rgba(20,28,20,0.08)]">
+            <div className="pointer-events-none absolute left-3 top-3 z-20 inline-flex items-center gap-2 rounded-[18px] border border-[#F1E0BC] bg-[#FEF8EA]/97 px-3 py-2 text-[12.5px] font-medium leading-none text-[#8A5A12] shadow-[0_12px_26px_-14px_rgba(16,16,32,0.45)]">
               <ScanSmiley size={14} weight="bold" aria-hidden="true" />
               {activeFeature === "blacklist"
                 ? "Click a face in the feed to add to the blacklist"
@@ -690,7 +690,7 @@ export function CameraCard({
           ) : null}
 
           {polygonInteractive && polygonDraftCount === 0 && polygonAreasCount === 0 && !overlay ? (
-            <div className="pointer-events-none absolute left-3 top-3 z-20 inline-flex items-center gap-2 rounded-[8px] border border-[#F1E0BC] bg-[#FEF8EA]/97 px-3 py-2 text-[12.5px] font-medium leading-none text-[#8A5A12] shadow-[0_2px_6px_rgba(20,28,20,0.08)]">
+            <div className="pointer-events-none absolute left-3 top-3 z-20 inline-flex items-center gap-2 rounded-[18px] border border-[#F1E0BC] bg-[#FEF8EA]/97 px-3 py-2 text-[12.5px] font-medium leading-none text-[#8A5A12] shadow-[0_12px_26px_-14px_rgba(16,16,32,0.45)]">
               <Selection size={14} weight="bold" aria-hidden="true" />
               Click on the feed to place the first point
             </div>
@@ -706,20 +706,20 @@ export function CameraCard({
           {showBlacklistAlert && blacklistAlert ? (
             <div
               role="alert"
-              className="pointer-events-none absolute left-3 top-3 z-20 flex max-w-[calc(100%-24px)] items-center gap-3 rounded-[10px] border border-[#F1C7C2] bg-[#FDF1EF]/97 p-2 pr-3.5 shadow-[0_2px_10px_rgba(20,28,20,0.12)]"
+              className="pointer-events-none absolute left-3 top-3 z-20 flex max-w-[calc(100%-24px)] items-center gap-3 rounded-[20px] border border-[#F1C7C2] bg-[#FDF1EF]/97 p-2 pr-3.5 shadow-[0_18px_34px_-16px_rgba(16,16,32,0.5)]"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={blacklistAlert.thumbnail}
                 alt={`Blacklist photo of ${blacklistAlert.name}`}
-                className="h-16 w-16 shrink-0 rounded-[8px] border border-[#E9B4AE] object-cover"
+                className="h-16 w-16 shrink-0 rounded-[18px] border border-[#E9B4AE] object-cover"
               />
               <div className="min-w-0">
                 <p className="flex items-center gap-1.5 text-[12.5px] font-semibold leading-none text-[#A1281D]">
                   <WarningCircle size={15} weight="fill" aria-hidden="true" />
                   Blacklisted person detected
                 </p>
-                <p className="mt-1.5 truncate text-[16px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+                <p className="mt-1.5 truncate text-[16px] font-semibold leading-none tracking-[-0.01em] text-[#0E0E11]">
                   {blacklistAlert.name}
                 </p>
                 <p className="mt-1.5 text-[12px] leading-none text-[#8A3A32]">
@@ -735,7 +735,7 @@ export function CameraCard({
           {showPolygonAlert && polygonAlertText ? (
             <div
               role="alert"
-              className="pointer-events-none absolute left-3 top-3 z-20 inline-flex max-w-[calc(100%-24px)] items-center gap-2 rounded-[8px] border border-[#F1C7C2] bg-[#FDF1EF]/97 px-3 py-2 text-[13px] font-semibold leading-none text-[#A1281D] shadow-[0_2px_8px_rgba(20,28,20,0.10)]"
+              className="pointer-events-none absolute left-3 top-3 z-20 inline-flex max-w-[calc(100%-24px)] items-center gap-2 rounded-[18px] border border-[#F1C7C2] bg-[#FDF1EF]/97 px-3 py-2 text-[13px] font-semibold leading-none text-[#A1281D] shadow-[0_14px_28px_-14px_rgba(16,16,32,0.5)]"
             >
               <WarningCircle size={16} weight="fill" aria-hidden="true" />
               {polygonAlertText}
@@ -743,7 +743,7 @@ export function CameraCard({
           ) : null}
 
           {seatInteractive && seatsCount === 0 && !overlay ? (
-            <div className="pointer-events-none absolute left-3 top-3 z-20 inline-flex items-center gap-2 rounded-[8px] border border-[#F1E0BC] bg-[#FEF8EA]/97 px-3 py-2 text-[12.5px] font-medium leading-none text-[#8A5A12] shadow-[0_2px_6px_rgba(20,28,20,0.08)]">
+            <div className="pointer-events-none absolute left-3 top-3 z-20 inline-flex items-center gap-2 rounded-[18px] border border-[#F1E0BC] bg-[#FEF8EA]/97 px-3 py-2 text-[12.5px] font-medium leading-none text-[#8A5A12] shadow-[0_12px_26px_-14px_rgba(16,16,32,0.45)]">
               <Armchair size={14} weight="bold" aria-hidden="true" />
               Drag over a seat to mark it
             </div>
@@ -759,7 +759,7 @@ export function CameraCard({
           {showSeatAlert && seatAlertText ? (
             <div
               role="alert"
-              className="pointer-events-none absolute left-3 top-3 z-20 inline-flex items-center gap-2 rounded-[8px] border border-[#F1C7C2] bg-[#FDF1EF]/97 px-3 py-2 text-[13px] font-semibold leading-none text-[#A1281D] shadow-[0_2px_8px_rgba(20,28,20,0.10)]"
+              className="pointer-events-none absolute left-3 top-3 z-20 inline-flex items-center gap-2 rounded-[18px] border border-[#F1C7C2] bg-[#FDF1EF]/97 px-3 py-2 text-[13px] font-semibold leading-none text-[#A1281D] shadow-[0_14px_28px_-14px_rgba(16,16,32,0.5)]"
             >
               <WarningCircle size={16} weight="fill" aria-hidden="true" />
               {seatAlertText}
@@ -768,7 +768,7 @@ export function CameraCard({
 
           {showHeatHud ? (
             <>
-              <div className="pointer-events-none absolute left-3 top-3 z-20 inline-flex items-center gap-2 rounded-[8px] border border-[#CDE8BD] bg-[#F3FBEE]/95 px-3 py-2 text-[12.5px] font-medium leading-none text-[#2D5A24] shadow-[0_2px_6px_rgba(20,28,20,0.08)]">
+              <div className="pointer-events-none absolute left-3 top-3 z-20 inline-flex items-center gap-2 rounded-[18px] border border-[#CDE8BD] bg-[#F3FBEE]/95 px-3 py-2 text-[12.5px] font-medium leading-none text-[#2D5A24] shadow-[0_12px_26px_-14px_rgba(16,16,32,0.45)]">
                 <span
                   aria-hidden="true"
                   className="h-2 w-2 rounded-full bg-[#67C23A]"
@@ -776,7 +776,7 @@ export function CameraCard({
                 Person heat map
               </div>
 
-              <div className="pointer-events-none absolute bottom-3 left-3 z-20 inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[8px] bg-[#0B0D14]/70 px-2.5 py-2 font-mono text-[10.5px] uppercase leading-none tracking-[0.08em] text-white/90">
+              <div className="pointer-events-none absolute bottom-3 left-3 z-20 inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[18px] bg-[#0B0D14]/70 px-2.5 py-2 font-mono text-[10.5px] uppercase leading-none tracking-[0.08em] text-white/90">
                 <span>Low</span>
                 <span
                   aria-hidden="true"
@@ -804,7 +804,7 @@ export function CameraCard({
                 {healthAlert ? (
                   <div
                     role="alert"
-                    className="inline-flex items-center gap-2 rounded-[8px] border border-[#F1C7C2] bg-[#FDF1EF]/97 px-3 py-2 text-[13px] font-semibold leading-none text-[#A1281D] shadow-[0_2px_8px_rgba(20,28,20,0.10)]"
+                    className="inline-flex items-center gap-2 rounded-[18px] border border-[#F1C7C2] bg-[#FDF1EF]/97 px-3 py-2 text-[13px] font-semibold leading-none text-[#A1281D] shadow-[0_14px_28px_-14px_rgba(16,16,32,0.5)]"
                   >
                     <WarningCircle size={16} weight="fill" aria-hidden="true" />
                     {healthStatus === "covered"
@@ -812,7 +812,7 @@ export function CameraCard({
                       : "Camera moved — scene changed"}
                   </div>
                 ) : (
-                  <div className="inline-flex items-center gap-2 rounded-[8px] border border-[#CDE8BD] bg-[#F3FBEE]/95 px-3 py-2 text-[12.5px] font-medium leading-none text-[#2D5A24] shadow-[0_2px_6px_rgba(20,28,20,0.08)]">
+                  <div className="inline-flex items-center gap-2 rounded-[18px] border border-[#CDE8BD] bg-[#F3FBEE]/95 px-3 py-2 text-[12.5px] font-medium leading-none text-[#2D5A24] shadow-[0_12px_26px_-14px_rgba(16,16,32,0.45)]">
                     <span
                       aria-hidden="true"
                       className={`h-2 w-2 rounded-full ${
@@ -829,7 +829,7 @@ export function CameraCard({
               </div>
 
               {health.hasBaseline ? (
-                <div className="pointer-events-none absolute bottom-3 left-3 z-20 inline-flex items-center gap-2 rounded-[8px] bg-[#0B0D14]/70 px-2.5 py-1.5 font-mono text-[11px] leading-none text-white/90">
+                <div className="pointer-events-none absolute bottom-3 left-3 z-20 inline-flex items-center gap-2 rounded-[18px] bg-[#0B0D14]/70 px-2.5 py-1.5 font-mono text-[11px] leading-none text-white/90">
                   <span>Score</span>
                   <span className="font-semibold text-white">
                     {Math.max(0, Math.min(100, 100 - health.difference))}
@@ -851,11 +851,11 @@ export function CameraCard({
                   <WarningCircle size={24} weight="regular" aria-hidden="true" />
                 </span>
               ) : overlay === "paused" ? (
-                <span className="grid h-12 w-12 place-items-center rounded-full bg-[#ECEFEA] text-[#3A403A]">
+                <span className="grid h-12 w-12 place-items-center rounded-full bg-white/70 text-[#3A403A]">
                   <Pause size={20} weight="fill" aria-hidden="true" />
                 </span>
               ) : (
-                <span className="grid h-12 w-12 place-items-center rounded-full border border-[#E0E4DE] bg-white text-[#5FAF37] shadow-[0_1px_2px_rgba(20,28,20,0.04)]">
+                <span className="grid h-12 w-12 place-items-center rounded-full border border-[#E0E4DE] bg-white/70 text-[#5FAF37] shadow-[0_20px_44px_-28px_rgba(16,16,32,0.35)]">
                   <CircleNotch
                     size={22}
                     weight="bold"
@@ -865,10 +865,10 @@ export function CameraCard({
                 </span>
               )}
 
-              <h3 className="mt-4 text-[17px] font-semibold leading-tight tracking-[-0.01em] text-[#1B1F1B]">
+              <h3 className="mt-4 text-[17px] font-semibold leading-tight tracking-[-0.01em] text-[#0E0E11]">
                 {overlayTitle}
               </h3>
-              <p className="mt-1.5 max-w-[380px] text-[13px] leading-[1.55] text-[#6B726B]">
+              <p className="mt-1.5 max-w-[380px] text-[13px] leading-[1.55] text-[#62626a]">
                 {overlayBody}
               </p>
 
@@ -876,7 +876,7 @@ export function CameraCard({
                 <button
                   type="button"
                   onClick={onEnableCamera}
-                  className="mt-4 inline-flex h-10 items-center gap-2 rounded-[8px] bg-[#1D201D] px-4 text-[13px] font-medium text-white transition-colors duration-150 hover:bg-[#2B2F2B] active:bg-[#141714]"
+                  className="mt-4 inline-flex h-10 items-center gap-2 rounded-[18px] bg-[#0B0B0C] px-4 text-[13px] font-medium text-white transition-colors duration-150 hover:bg-[#232326] active:bg-black"
                 >
                   <ArrowClockwise size={15} weight="bold" aria-hidden="true" />
                   Try camera again
@@ -885,7 +885,7 @@ export function CameraCard({
                 <button
                   type="button"
                   onClick={onRetryModels}
-                  className="mt-4 inline-flex h-10 items-center gap-2 rounded-[8px] bg-[#1D201D] px-4 text-[13px] font-medium text-white transition-colors duration-150 hover:bg-[#2B2F2B] active:bg-[#141714]"
+                  className="mt-4 inline-flex h-10 items-center gap-2 rounded-[18px] bg-[#0B0B0C] px-4 text-[13px] font-medium text-white transition-colors duration-150 hover:bg-[#232326] active:bg-black"
                 >
                   <ArrowClockwise size={15} weight="bold" aria-hidden="true" />
                   Retry
@@ -894,7 +894,7 @@ export function CameraCard({
                 <button
                   type="button"
                   onClick={onResume}
-                  className="mt-4 inline-flex h-10 items-center gap-2 rounded-[8px] bg-[#1D201D] px-4 text-[13px] font-medium text-white transition-colors duration-150 hover:bg-[#2B2F2B] active:bg-[#141714]"
+                  className="mt-4 inline-flex h-10 items-center gap-2 rounded-[18px] bg-[#0B0B0C] px-4 text-[13px] font-medium text-white transition-colors duration-150 hover:bg-[#232326] active:bg-black"
                 >
                   <Play size={14} weight="fill" aria-hidden="true" />
                   Resume feed
@@ -903,7 +903,7 @@ export function CameraCard({
                 <button
                   type="button"
                   onClick={onEnableCamera}
-                  className="mt-4 inline-flex h-10 items-center gap-2 rounded-[8px] border border-[#DDE2DC] bg-white px-4 text-[13px] font-medium text-[#2A2F2A] transition-colors duration-150 hover:bg-[#F1F3EF]"
+                  className="mt-4 inline-flex h-10 items-center gap-2 rounded-[18px] border border-white/80 bg-white/70 px-4 text-[13px] font-medium text-[#111114] transition-colors duration-150 hover:bg-white/90"
                 >
                   <ArrowClockwise size={15} weight="bold" aria-hidden="true" />
                   Retry camera

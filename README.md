@@ -261,7 +261,7 @@ basePath: process.env.PAGES_BASE_PATH ?? "",
 ```text
 src/
   app/
-    globals.css          light theme tokens, sidebar shell, scrollbars
+    globals.css          glass design system: backdrop, glass shell/rail/cards, dark tiles, pill rules, sidebar shell, scrollbars
     layout.tsx           fonts, metadata, CDN preconnects
     page.tsx             renders the client demo shell
   components/
@@ -290,7 +290,9 @@ The favicon in `src/app/icon.png` is derived from the supplied JEZT mark.
 
 ## Notes on the UI
 
-- The layout follows the supplied light dashboard reference: white cards on a pale grey-green surface, a single green accent, line icons, and a 240px rail.
+- The UI uses a **classy glass** design: a silver-grey gradient backdrop with soft blurred glass blobs, a floating frosted-glass app shell with 36px rounded corners, a floating frosted sidebar rail, translucent white glass cards (28–30px radii, inner highlights and soft shadows) and dark glossy tiles for the top-right status card and bottom-left metric card.
+- Buttons, nav items, mode tabs, inputs and file-upload controls are fully rounded pills; the active nav item and active mode tab are solid black pills. Headings use Sora with light-weight large numbers, monochrome line icons, and status colours (green / amber / red) are kept only for live alerts and recognition states.
+- Styling lives in `src/app/globals.css` as reusable classes: `.glass-backdrop`, `.glass-shell`, `.glass-rail`, `.glass-card`, `.glass-chip`, `.glass-dark-scope` and the `.glass-ui` pill rules.
 - A short **Live AI camera demo** panel above the dashboard explains what the page does and how to use it: allow camera access, pick a capability on the left, use the mode tabs above the feed, draw regions or seats on the feed, and open Camera Health for cover or movement alerts.
 - The capability rail is a drawer below 1024px and a static rail above it.
 - Typography: Sora for the wordmark, IBM Plex Sans for interface text, JetBrains Mono for timecode and event timestamps.

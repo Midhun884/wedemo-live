@@ -17,6 +17,7 @@ import {
   type ModelStatus,
 } from "@/hooks/useVisionDemo";
 import {
+  getFeature,
   kindForFeature,
   modelIdForFeature,
   type ActiveMode,
@@ -48,7 +49,7 @@ import {
 type Popover = "notifications" | "settings" | null;
 
 const ICON_BUTTON =
-  "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] text-[#636A63] transition-colors duration-150 hover:bg-[#ECEFEA] hover:text-[#1B1F1B]";
+  "glass-chip inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#1b1b20] transition-all duration-150 hover:bg-white/90 hover:text-[#0B0B0C]";
 
 export function JeztDemo() {
   const {
@@ -245,24 +246,24 @@ export function JeztDemo() {
   };
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-[#F3F5F2] font-sans text-[#1C1F1C]">
+    <div className="glass-ui glass-backdrop flex h-dvh overflow-clip font-sans text-[#0E0E11] lg:gap-4 lg:p-4 xl:gap-5 xl:p-5">
       {/* Mobile drawer backdrop */}
       {mobileNavOpen ? (
         <button
           type="button"
           aria-label="Close navigation"
           onClick={() => setMobileNavOpen(false)}
-          className="fixed inset-0 z-40 cursor-default bg-[#1B1F1B]/25 lg:hidden"
+          className="glass-round-none fixed inset-0 z-40 cursor-default bg-[#15151a]/30 backdrop-blur-sm lg:hidden"
         />
       ) : null}
 
-      {/* Sidebar: overlay drawer below lg, static rail on desktop */}
+      {/* Sidebar: glass drawer below lg, floating glass rail on desktop */}
       <aside
         id="app-sidebar"
         aria-label="Capabilities"
         data-mobile-open={mobileNavOpen ? "true" : "false"}
         data-collapsed={sidebarCollapsed ? "true" : "false"}
-        className="app-sidebar fixed inset-y-0 left-0 z-50 w-[272px] flex-col overflow-hidden border-r border-[#E3E7E1] bg-[#F7F8F6] shadow-[0_16px_44px_rgba(20,28,20,0.16)] lg:static lg:z-auto lg:w-[240px] lg:shrink-0 lg:shadow-none"
+        className="app-sidebar glass-rail fixed inset-y-3 left-3 z-50 w-[284px] flex-col overflow-hidden rounded-[30px] lg:static lg:z-auto lg:h-full lg:w-[248px] lg:shrink-0 xl:w-[262px]"
       >
         <AppSidebar
           activeFeature={activeFeature}
@@ -283,9 +284,9 @@ export function JeztDemo() {
         />
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="glass-shell flex min-w-0 flex-1 flex-col overflow-clip">
         {/* Top bar */}
-        <header className="relative z-30 flex h-16 shrink-0 items-center gap-3 border-b border-[#E3E7E1] bg-[#F7F8F6] px-4 sm:px-5 lg:px-6">
+        <header className="relative z-30 flex h-16 shrink-0 items-center gap-3 px-4 sm:h-[72px] sm:px-6 lg:px-8">
           <div className="lg:hidden">
             <button
               type="button"
@@ -314,14 +315,14 @@ export function JeztDemo() {
             </div>
           ) : null}
 
-          <span className="font-display text-[17px] font-semibold leading-none tracking-[-0.02em] text-[#1A1D1A] lg:hidden">
+          <span className="font-display text-[17px] font-semibold leading-none tracking-[-0.02em] text-[#0E0E11] lg:hidden">
             JEZT AI
           </span>
 
-          <div className="relative hidden min-w-0 w-full max-w-[340px] md:block">
+          <div className="relative hidden min-w-0 w-full max-w-[360px] md:block">
             <MagnifyingGlass
               size={17}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#8B928B]"
+              className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#6f6f78]"
               aria-hidden="true"
             />
             <input
@@ -330,14 +331,14 @@ export function JeztDemo() {
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search capabilities..."
               aria-label="Search capabilities"
-              className="h-10 w-full rounded-[8px] border border-[#E1E5DF] bg-white pl-9 pr-9 text-[13.5px] text-[#1B1F1B] shadow-[0_1px_2px_rgba(20,28,20,0.03)] placeholder:text-[#8C938C] focus:border-[#9BC985] focus:outline-none focus:ring-2 focus:ring-[#6CC63B]/20"
+              className="glass-chip h-11 w-full rounded-full pl-11 pr-10 text-[13.5px] text-[#0E0E11] placeholder:text-[#8a8a93] focus:bg-white/85 focus:outline-none"
             />
             {query ? (
               <button
                 type="button"
                 onClick={() => setQuery("")}
                 aria-label="Clear search"
-                className="absolute right-1.5 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-[6px] text-[#7A817A] transition-colors duration-150 hover:bg-[#F0F2EE] hover:text-[#1B1F1B]"
+                className="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-[#6f6f78] transition-colors duration-150 hover:bg-white/70 hover:text-[#0B0B0C]"
               >
                 <X size={14} weight="bold" aria-hidden="true" />
               </button>
@@ -379,10 +380,10 @@ export function JeztDemo() {
               </button>
             </div>
 
-            <span className="hidden h-9 items-center gap-2 rounded-[8px] border border-[#E1E5DF] bg-white px-3 text-[12.5px] font-medium text-[#2A2F2A] shadow-[0_1px_2px_rgba(20,28,20,0.03)] lg:inline-flex">
+            <span className="glass-chip hidden h-10 items-center gap-2 rounded-full px-4 text-[12.5px] font-medium text-[#1b1b20] lg:inline-flex">
               <span
                 aria-hidden="true"
-                className="h-2 w-2 rounded-full bg-[#68C53A]"
+                className="h-2 w-2 rounded-full bg-[#58c26a] shadow-[0_0_0_3px_rgba(88,194,106,0.22)]"
               />
               On-device · local
             </span>
@@ -391,7 +392,7 @@ export function JeztDemo() {
               href="https://www.jezt.ai"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-10 items-center gap-1 rounded-[8px] px-1.5 text-[13.5px] font-medium text-[#2B302B] transition-colors duration-150 hover:text-[#3F8F1F]"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-[#0B0B0C] px-4 text-[13px] font-medium text-white shadow-[0_14px_28px_-16px_rgba(0,0,0,0.75)] transition-colors duration-150 hover:bg-[#232326]"
             >
               jezt.ai
               <ArrowUpRight size={13} weight="bold" aria-hidden="true" />
@@ -401,24 +402,24 @@ export function JeztDemo() {
               <div
                 role="dialog"
                 aria-label="Recent events"
-                className="absolute right-0 top-[calc(100%+10px)] z-40 w-[304px] max-w-[calc(100vw-24px)] rounded-[12px] border border-[#E3E7E1] bg-white p-4 shadow-[0_14px_36px_rgba(20,28,20,0.12)]"
+                className="glass-card absolute right-0 top-[calc(100%+12px)] z-40 w-[320px] max-w-[calc(100vw-24px)] rounded-[26px] p-4"
               >
                 <div className="flex items-center justify-between gap-3">
-                  <p className="text-[14px] font-semibold text-[#1B1F1B]">
+                  <p className="text-[14px] font-semibold text-[#0E0E11]">
                     Recent events
                   </p>
                   <button
                     type="button"
                     onClick={() => setPopover(null)}
                     aria-label="Close recent events"
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] text-[#6B726B] transition-colors duration-150 hover:bg-[#F0F2EE] hover:text-[#1B1F1B]"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-[12px] text-[#62626a] transition-colors duration-150 hover:bg-white/70 hover:text-[#0E0E11]"
                   >
                     <X size={15} weight="bold" aria-hidden="true" />
                   </button>
                 </div>
 
                 {events.length === 0 ? (
-                  <p className="mt-3 text-[13px] leading-relaxed text-[#7A817A]">
+                  <p className="mt-3 text-[13px] leading-relaxed text-[#6a6a73]">
                     No events yet. Activity from the live camera appears here.
                   </p>
                 ) : (
@@ -428,7 +429,7 @@ export function JeztDemo() {
                         key={event.id}
                         className={`flex items-center gap-2.5 py-2.5 ${
                           index < Math.min(events.length, 5) - 1
-                            ? "border-b border-[#EEF1ED]"
+                            ? "border-b border-white/60"
                             : ""
                         }`}
                       >
@@ -442,10 +443,10 @@ export function JeztDemo() {
                                 : "bg-[#69C43A]"
                           }`}
                         />
-                        <span className="min-w-0 flex-1 truncate text-[13px] text-[#2B302B]">
+                        <span className="min-w-0 flex-1 truncate text-[13px] text-[#1D1D21]">
                           {event.text}
                         </span>
-                        <span className="shrink-0 font-mono text-[11px] tabular-nums text-[#858C85]">
+                        <span className="shrink-0 font-mono text-[11px] tabular-nums text-[#8a8a93]">
                           {event.time}
                         </span>
                       </li>
@@ -459,17 +460,17 @@ export function JeztDemo() {
               <div
                 role="dialog"
                 aria-label="Camera settings"
-                className="absolute right-0 top-[calc(100%+10px)] z-40 w-[284px] max-w-[calc(100vw-24px)] rounded-[12px] border border-[#E3E7E1] bg-white p-4 shadow-[0_14px_36px_rgba(20,28,20,0.12)]"
+                className="glass-card absolute right-0 top-[calc(100%+12px)] z-40 w-[300px] max-w-[calc(100vw-24px)] rounded-[26px] p-4"
               >
                 <div className="flex items-center justify-between gap-3">
-                  <p className="text-[14px] font-semibold text-[#1B1F1B]">
+                  <p className="text-[14px] font-semibold text-[#0E0E11]">
                     Camera settings
                   </p>
                   <button
                     type="button"
                     onClick={() => setPopover(null)}
                     aria-label="Close settings"
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] text-[#6B726B] transition-colors duration-150 hover:bg-[#F0F2EE] hover:text-[#1B1F1B]"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-[12px] text-[#62626a] transition-colors duration-150 hover:bg-white/70 hover:text-[#0E0E11]"
                   >
                     <X size={15} weight="bold" aria-hidden="true" />
                   </button>
@@ -479,11 +480,11 @@ export function JeztDemo() {
                   <div>
                     <p
                       id="mirror-camera-label"
-                      className="text-[13.5px] font-medium text-[#1B1F1B]"
+                      className="text-[13.5px] font-medium text-[#0E0E11]"
                     >
                       Mirror camera
                     </p>
-                    <p className="mt-0.5 text-[12px] leading-relaxed text-[#7A817A]">
+                    <p className="mt-0.5 text-[12px] leading-relaxed text-[#6a6a73]">
                       Flip the webcam preview horizontally
                     </p>
                   </div>
@@ -494,19 +495,19 @@ export function JeztDemo() {
                     aria-labelledby="mirror-camera-label"
                     onClick={() => setMirrorCamera(!mirrorCamera)}
                     className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-150 ${
-                      mirrorCamera ? "bg-[#67C23A]" : "bg-[#D6DBD5]"
+                      mirrorCamera ? "bg-[#0B0B0C]" : "bg-black/15"
                     }`}
                   >
                     <span
                       aria-hidden="true"
-                      className={`inline-block h-[18px] w-[18px] rounded-full bg-white shadow-[0_1px_2px_rgba(20,28,20,0.22)] transition-transform duration-150 ${
+                      className={`inline-block h-[18px] w-[18px] rounded-full bg-white/70 shadow-[0_2px_6px_rgba(0,0,0,0.25)] transition-transform duration-150 ${
                         mirrorCamera ? "translate-x-[23px]" : "translate-x-[3px]"
                       }`}
                     />
                   </button>
                 </div>
 
-                <p className="mt-3 border-t border-[#EEF1ED] pt-3 text-[12px] leading-relaxed text-[#7A817A]">
+                <p className="mt-3 border-t border-white/60 pt-3 text-[12px] leading-relaxed text-[#6a6a73]">
                   All processing happens in this browser. Frames are never
                   uploaded.
                 </p>
@@ -517,19 +518,38 @@ export function JeztDemo() {
 
         {/* Dashboard content */}
         <main className="demo-main-scroll min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-[1500px] p-4 sm:p-5 lg:p-6">
+          <div className="mx-auto w-full max-w-[1560px] px-4 pb-6 pt-1 sm:px-6 lg:px-8 lg:pb-8">
+            <div className="mb-4 flex flex-wrap items-end justify-between gap-3 px-1">
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-[#77777f]">
+                  JEZT AI · Local vision
+                </p>
+                <h1 className="mt-1.5 truncate font-display text-[30px] font-light leading-none tracking-[-0.035em] text-[#0c0c0f] sm:text-[38px]">
+                  {getFeature(activeFeature).name}
+                </h1>
+              </div>
+              <span className="glass-chip inline-flex h-9 items-center gap-2 rounded-full px-4 text-[12px] font-medium text-[#2a2a30]">
+                <span
+                  aria-hidden="true"
+                  className="h-1.5 w-1.5 rounded-full bg-[#0B0B0C]"
+                />
+                {activeFeature === "live" ? "Raw webcam" : "Local processing"} ·
+                CAM 01
+              </span>
+            </div>
+
             <section
               aria-label="How to use this demo"
-              className="mb-4 flex items-start gap-3 rounded-[12px] border border-[#E3E7E1] bg-white px-4 py-3.5 shadow-[0_1px_2px_rgba(20,28,20,0.04)] sm:items-center sm:px-5"
+              className="glass-card mb-5 flex items-start gap-3.5 rounded-[26px] px-4 py-4 sm:items-center sm:px-5"
             >
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[8px] bg-[#EEF5E9] text-[#3F7F24]">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#0B0B0C] text-white shadow-[0_14px_26px_-14px_rgba(0,0,0,0.8)]">
                 <Info size={18} weight="bold" aria-hidden="true" />
               </span>
               <div className="min-w-0">
-                <h2 className="text-[14px] font-semibold leading-tight tracking-[-0.01em] text-[#1B1F1B]">
+                <h2 className="font-display text-[15px] font-medium leading-tight tracking-[-0.01em] text-[#0E0E11]">
                   Live AI camera demo
                 </h2>
-                <p className="mt-1 text-[13px] leading-[1.55] text-[#6B726B]">
+                <p className="mt-1 text-[13px] leading-[1.6] text-[#62626a]">
                   Allow camera access, pick a capability on the left and use the
                   mode tabs above the feed. Draw directly on the feed to mark
                   regions, seats or multi-point areas, upload a photo for face
@@ -540,7 +560,7 @@ export function JeztDemo() {
               </div>
             </section>
 
-            <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_304px]">
+            <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_332px]">
               <CameraCard
                 activeFeature={activeFeature}
                 activeKind={activeKind}
@@ -604,26 +624,28 @@ export function JeztDemo() {
                 onResume={togglePaused}
               />
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:flex xl:flex-col">
-                <LiveDetectionsCard
-                  activeFeature={activeFeature}
-                  activeMode={activeMode}
-                  roiModel={roiModel}
-                  roisCount={rois.length}
-                  cameraMode={cameraMode}
-                  modelStatus={activeModelStatus}
-                  stats={stats}
-                  enabledClassesCount={enabledClasses.length}
-                  health={health}
-                  seatsCount={seats.length}
-                  seatStatuses={seatStatuses}
-                  waiters={waiters}
-                  blacklistAlerts={blacklistAlerts}
-                  captures={captures}
-                  intrusionAreasCount={intrusionAreas.length}
-                  intrusionAlerts={intrusionAlerts}
-                  staffStatus={staffStatus}
-                />
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:flex xl:flex-col">
+                <div className="glass-dark-scope">
+                  <LiveDetectionsCard
+                    activeFeature={activeFeature}
+                    activeMode={activeMode}
+                    roiModel={roiModel}
+                    roisCount={rois.length}
+                    cameraMode={cameraMode}
+                    modelStatus={activeModelStatus}
+                    stats={stats}
+                    enabledClassesCount={enabledClasses.length}
+                    health={health}
+                    seatsCount={seats.length}
+                    seatStatuses={seatStatuses}
+                    waiters={waiters}
+                    blacklistAlerts={blacklistAlerts}
+                    captures={captures}
+                    intrusionAreasCount={intrusionAreas.length}
+                    intrusionAlerts={intrusionAlerts}
+                    staffStatus={staffStatus}
+                  />
+                </div>
                 <RecentEventsCard events={events} />
                 {activeFeature === "object" ? (
                   <div className="sm:col-span-2 xl:col-span-1">
@@ -743,7 +765,7 @@ export function JeztDemo() {
             </div>
 
             {activeFeature === "deepsort" ? (
-              <div className="mt-4">
+              <div className="mt-5">
                 <CaptureSearchCard
                   search={captureSearch}
                   capturesCount={captures.length}
@@ -753,27 +775,29 @@ export function JeztDemo() {
               </div>
             ) : null}
 
-            <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
-              <FrameCountCard
-                activeFeature={activeFeature}
-                activeMode={activeMode}
-                roiModel={roiModel}
-                roisCount={rois.length}
-                cameraMode={cameraMode}
-                modelStatus={activeModelStatus}
-                stats={stats}
-                streamInfo={streamInfo}
-                health={health}
-                seatMode={seatMode}
-                seatSeconds={seatSeconds}
-                waiters={waiters}
-                blacklistAlerts={blacklistAlerts}
-                captures={captures}
-                captureSearch={captureSearch}
-                intrusionAreasCount={intrusionAreas.length}
-                intrusionAlerts={intrusionAlerts}
-                staffStatus={staffStatus}
-              />
+            <div className="mt-5 grid grid-cols-1 gap-5 md:grid-cols-3">
+              <div className="glass-dark-scope">
+                <FrameCountCard
+                  activeFeature={activeFeature}
+                  activeMode={activeMode}
+                  roiModel={roiModel}
+                  roisCount={rois.length}
+                  cameraMode={cameraMode}
+                  modelStatus={activeModelStatus}
+                  stats={stats}
+                  streamInfo={streamInfo}
+                  health={health}
+                  seatMode={seatMode}
+                  seatSeconds={seatSeconds}
+                  waiters={waiters}
+                  blacklistAlerts={blacklistAlerts}
+                  captures={captures}
+                  captureSearch={captureSearch}
+                  intrusionAreasCount={intrusionAreas.length}
+                  intrusionAlerts={intrusionAlerts}
+                  staffStatus={staffStatus}
+                />
+              </div>
               {activeFeature === "health" ? (
                 <HealthStatusCard health={health} onReset={resetHealthBaseline} />
               ) : (

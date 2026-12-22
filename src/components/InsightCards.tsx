@@ -50,8 +50,7 @@ import {
   type RoiModel,
 } from "@/lib/features";
 
-const CARD =
-  "rounded-[12px] border border-[#E3E7E1] bg-white p-5 shadow-[0_1px_2px_rgba(20,28,20,0.04)]";
+const CARD = "glass-card rounded-[28px] p-5 sm:p-6";
 
 function isReady(
   activeFeature: FeatureId,
@@ -134,13 +133,13 @@ export function LiveDetectionsCard({
     const ready = isReady(activeFeature, cameraMode, modelStatus, stats);
     return (
       <section aria-label="Live stream" className={CARD}>
-        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
           Live stream
         </h2>
-        <p className="mt-3.5 text-[32px] font-semibold leading-none tracking-[-0.02em] text-[#1A1D1A]">
+        <p className="mt-3.5 glass-stat text-[36px] leading-none text-[#0E0E11]">
           Live
         </p>
-        <p className="mt-2 text-[13px] text-[#6B726B]">
+        <p className="mt-2 text-[13px] text-[#62626a]">
           {ready
             ? "Raw webcam feed, no detections"
             : waitingLabel(activeFeature, cameraMode, modelStatus)}
@@ -166,13 +165,13 @@ export function LiveDetectionsCard({
 
     return (
       <section aria-label="Waiting now" className={CARD}>
-        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
           Waiting now
         </h2>
-        <p className="mt-3.5 text-[36px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
+        <p className="mt-3.5 glass-stat text-[42px] leading-none tabular-nums text-[#0E0E11]">
           {count ?? "—"}
         </p>
-        <p className="mt-2 text-[13px] leading-[1.45] text-[#6B726B]">
+        <p className="mt-2 text-[13px] leading-[1.45] text-[#62626a]">
           {summary}
         </p>
       </section>
@@ -193,22 +192,22 @@ export function LiveDetectionsCard({
 
     return (
       <section aria-label="Blacklist watch" className={CARD}>
-        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
           Blacklist watch
         </h2>
         <p
-          className={`mt-3.5 text-[36px] font-semibold leading-none tracking-[-0.02em] tabular-nums ${
-            alertCount > 0 ? "text-[#B42318]" : "text-[#1A1D1A]"
+          className={`mt-3.5 glass-stat text-[42px] leading-none tabular-nums ${
+            alertCount > 0 ? "text-[#B42318]" : "text-[#0E0E11]"
           }`}
         >
           {ready ? alertCount : "—"}
           {ready && faceCount !== null ? (
-            <span className="ml-1.5 text-[18px] font-medium tracking-normal text-[#8A918A]">
+            <span className="ml-1.5 text-[18px] font-medium tracking-normal text-[#8a8a93]">
               / {faceCount} in frame
             </span>
           ) : null}
         </p>
-        <p className="mt-2 text-[13px] leading-[1.45] text-[#6B726B]">
+        <p className="mt-2 text-[13px] leading-[1.45] text-[#62626a]">
           {summary}
         </p>
       </section>
@@ -226,13 +225,13 @@ export function LiveDetectionsCard({
 
     return (
       <section aria-label="Live tracked faces" className={CARD}>
-        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
           Live tracked faces
         </h2>
-        <p className="mt-3.5 text-[36px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
+        <p className="mt-3.5 glass-stat text-[42px] leading-none tabular-nums text-[#0E0E11]">
           {faces ?? "—"}
         </p>
-        <p className="mt-2 text-[13px] leading-[1.45] text-[#6B726B]">
+        <p className="mt-2 text-[13px] leading-[1.45] text-[#62626a]">
           {summary}
         </p>
       </section>
@@ -254,17 +253,17 @@ export function LiveDetectionsCard({
 
     return (
       <section aria-label="Intrusion alerts" className={CARD}>
-        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
           Intrusion alerts
         </h2>
         <p
-          className={`mt-3.5 text-[36px] font-semibold leading-none tracking-[-0.02em] tabular-nums ${
-            activeCount > 0 ? "text-[#B42318]" : "text-[#1A1D1A]"
+          className={`mt-3.5 glass-stat text-[42px] leading-none tabular-nums ${
+            activeCount > 0 ? "text-[#B42318]" : "text-[#0E0E11]"
           }`}
         >
           {ready ? activeCount : "—"}
         </p>
-        <p className="mt-2 text-[13px] leading-[1.45] text-[#6B726B]">
+        <p className="mt-2 text-[13px] leading-[1.45] text-[#62626a]">
           {summary}
         </p>
       </section>
@@ -294,17 +293,17 @@ export function LiveDetectionsCard({
 
     return (
       <section aria-label="Staff coverage" className={CARD}>
-        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
           Staff coverage
         </h2>
         <p
-          className={`mt-3.5 text-[30px] font-semibold leading-none tracking-[-0.02em] ${
-            ready && staffStatus.alert ? "text-[#B42318]" : "text-[#1A1D1A]"
+          className={`mt-3.5 glass-stat text-[34px] leading-none ${
+            ready && staffStatus.alert ? "text-[#B42318]" : "text-[#0E0E11]"
           }`}
         >
           {state}
         </p>
-        <p className="mt-2 text-[13px] leading-[1.45] text-[#6B726B]">
+        <p className="mt-2 text-[13px] leading-[1.45] text-[#62626a]">
           {summary}
         </p>
       </section>
@@ -322,13 +321,13 @@ export function LiveDetectionsCard({
 
     return (
       <section aria-label="Head count" className={CARD}>
-        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
           Head count
         </h2>
-        <p className="mt-3.5 text-[36px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
+        <p className="mt-3.5 glass-stat text-[42px] leading-none tabular-nums text-[#0E0E11]">
           {count ?? "—"}
         </p>
-        <p className="mt-2 text-[13px] leading-[1.45] text-[#6B726B]">
+        <p className="mt-2 text-[13px] leading-[1.45] text-[#62626a]">
           {summary}
         </p>
       </section>
@@ -346,13 +345,13 @@ export function LiveDetectionsCard({
 
     return (
       <section aria-label="Live heat map" className={CARD}>
-        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
           Live heat map
         </h2>
-        <p className="mt-3.5 text-[36px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
+        <p className="mt-3.5 glass-stat text-[42px] leading-none tabular-nums text-[#0E0E11]">
           {count ?? "—"}
         </p>
-        <p className="mt-2 text-[13px] leading-[1.45] text-[#6B726B]">
+        <p className="mt-2 text-[13px] leading-[1.45] text-[#62626a]">
           {summary}
         </p>
       </section>
@@ -374,22 +373,22 @@ export function LiveDetectionsCard({
 
     return (
       <section aria-label="Seat occupancy" className={CARD}>
-        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
           Seat occupancy
         </h2>
         <p
-          className={`mt-3.5 text-[36px] font-semibold leading-none tracking-[-0.02em] tabular-nums ${
-            ready && alertCount > 0 ? "text-[#B42318]" : "text-[#1A1D1A]"
+          className={`mt-3.5 glass-stat text-[42px] leading-none tabular-nums ${
+            ready && alertCount > 0 ? "text-[#B42318]" : "text-[#0E0E11]"
           }`}
         >
           {ready && hasSeats ? occupiedCount : "—"}
           {ready && hasSeats ? (
-            <span className="ml-1.5 text-[18px] font-medium tracking-normal text-[#8A918A]">
+            <span className="ml-1.5 text-[18px] font-medium tracking-normal text-[#8a8a93]">
               / {seatsCount}
             </span>
           ) : null}
         </p>
-        <p className="mt-2 text-[13px] leading-[1.45] text-[#6B726B]">
+        <p className="mt-2 text-[13px] leading-[1.45] text-[#62626a]">
           {summary}
         </p>
       </section>
@@ -415,19 +414,19 @@ export function LiveDetectionsCard({
             : "Scene matches baseline";
     return (
       <section aria-label="Camera health" className={CARD}>
-        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
           Camera health
         </h2>
         <p
-          className={`mt-3.5 text-[32px] font-semibold leading-none tracking-[-0.02em] ${
+          className={`mt-3.5 glass-stat text-[36px] leading-none ${
             health.status === "covered" || health.status === "moved"
               ? "text-[#B42318]"
-              : "text-[#1A1D1A]"
+              : "text-[#0E0E11]"
           }`}
         >
           {statusLabel}
         </p>
-        <p className="mt-2 text-[13px] leading-[1.45] text-[#6B726B]">
+        <p className="mt-2 text-[13px] leading-[1.45] text-[#62626a]">
           {statusSummary}
         </p>
       </section>
@@ -489,13 +488,13 @@ export function LiveDetectionsCard({
 
   return (
     <section aria-label="Live detections" className={CARD}>
-      <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+      <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
         Live detections
       </h2>
-      <p className="mt-3.5 text-[36px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
+      <p className="mt-3.5 glass-stat text-[42px] leading-none tabular-nums text-[#0E0E11]">
         {count ?? "—"}
       </p>
-      <p className="mt-2 text-[13px] leading-[1.45] text-[#6B726B]">{summary}</p>
+      <p className="mt-2 text-[13px] leading-[1.45] text-[#62626a]">{summary}</p>
     </section>
   );
 }
@@ -508,13 +507,13 @@ export function RecentEventsCard({ events }: { events: DemoEvent[] }) {
       aria-label="Recent events"
       className={`${CARD} flex min-h-[200px] flex-1 flex-col`}
     >
-      <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+      <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
         Recent events
       </h2>
 
       {visible.length === 0 ? (
         <div className="flex flex-1 items-center justify-center py-6 text-center">
-          <p className="max-w-[220px] text-[13px] leading-relaxed text-[#878E87]">
+          <p className="max-w-[220px] text-[13px] leading-relaxed text-[#8a8a93]">
             Events appear here as the camera detects activity
           </p>
         </div>
@@ -524,17 +523,17 @@ export function RecentEventsCard({ events }: { events: DemoEvent[] }) {
             <li
               key={event.id}
               className={`flex min-h-[44px] items-center gap-3 py-2.5 ${
-                index < visible.length - 1 ? "border-b border-[#EEF1ED]" : ""
+                index < visible.length - 1 ? "border-b border-white/60" : ""
               }`}
             >
               <span
                 aria-hidden="true"
                 className={`h-[10px] w-[10px] shrink-0 rounded-[3px] ${eventToneClass(event.tone)}`}
               />
-              <span className="min-w-0 flex-1 truncate text-[13.5px] text-[#2B302B]">
+              <span className="min-w-0 flex-1 truncate text-[13.5px] text-[#1D1D21]">
                 {event.text}
               </span>
-              <span className="shrink-0 font-mono text-[11.5px] tabular-nums text-[#858C85]">
+              <span className="shrink-0 font-mono text-[11.5px] tabular-nums text-[#8a8a93]">
                 {event.time}
               </span>
             </li>
@@ -559,10 +558,10 @@ export function ClassesCard({
   return (
     <section aria-label="Object classes" className={`${CARD} flex flex-col`}>
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
           Classes
         </h2>
-        <span className="whitespace-nowrap text-[11.5px] text-[#858C85]">
+        <span className="whitespace-nowrap text-[11.5px] text-[#8a8a93]">
           {objectMode === "detect"
             ? `${enabledClasses.length} of ${CLASS_OPTIONS.length} enabled`
             : "Detect mode only"}
@@ -584,10 +583,10 @@ export function ClassesCard({
               aria-checked={checked}
               title={option.display}
               onClick={() => onToggleClass(option.label)}
-              className={`inline-flex h-8 w-full min-w-0 items-center gap-2 rounded-[7px] border px-2 text-left text-[12px] transition-colors duration-150 xl:h-7 ${
+              className={`inline-flex h-8 w-full min-w-0 items-center gap-2 rounded-[14px] border px-2 text-left text-[12px] transition-colors duration-150 xl:h-7 ${
                 checked
                   ? "border-[#BFE3AE] bg-[#E9F6E1] font-medium text-[#2C7A16] hover:bg-[#E1F2D7]"
-                  : "border-[#DFE4DD] bg-white text-[#6B726B] hover:border-[#C9D1C7] hover:text-[#1B1F1B]"
+                  : "border-[#DFE4DD] bg-white/70 text-[#62626a] hover:border-[#C9D1C7] hover:text-[#0E0E11]"
               }`}
             >
               <span
@@ -595,7 +594,7 @@ export function ClassesCard({
                 className={`grid h-3.5 w-3.5 shrink-0 place-items-center rounded-[3px] border ${
                   checked
                     ? "border-[#67C23A] bg-[#67C23A] text-white"
-                    : "border-[#C9D1C7] bg-white"
+                    : "border-[#C9D1C7] bg-white/70"
                 }`}
               >
                 {checked ? <Check size={10} weight="bold" /> : null}
@@ -607,7 +606,7 @@ export function ClassesCard({
       </div>
 
       {objectMode !== "detect" ? (
-        <p className="mt-3 text-[12px] leading-relaxed text-[#858C85]">
+        <p className="mt-3 text-[12px] leading-relaxed text-[#8a8a93]">
           Blur, Pixelate, and Empty always target detected people.
         </p>
       ) : null}
@@ -629,16 +628,16 @@ export function RegionsCard({
   return (
     <section aria-label="Regions" className={`${CARD} flex flex-col`}>
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
           Regions
         </h2>
-        <span className="whitespace-nowrap text-[11.5px] text-[#858C85]">
+        <span className="whitespace-nowrap text-[11.5px] text-[#8a8a93]">
           {rois.length} of 8
         </span>
       </div>
 
       {rois.length === 0 ? (
-        <p className="mt-3 text-[13px] leading-[1.55] text-[#6B726B]">
+        <p className="mt-3 text-[13px] leading-[1.55] text-[#62626a]">
           {roiDrawing
             ? "No regions yet. Drag on the feed to draw one or more rectangles."
             : "No regions yet. Choose Draw region above the feed, then drag on the feed."}
@@ -648,7 +647,7 @@ export function RegionsCard({
           {rois.map((roi) => (
             <li
               key={roi.id}
-              className="flex items-center gap-2 rounded-[8px] border border-[#E3E7E1] bg-[#F8F9F7] px-2.5 py-2"
+              className="flex items-center gap-2 rounded-[18px] border border-white/70 bg-white/55 px-2.5 py-2"
             >
               <span
                 aria-hidden="true"
@@ -656,17 +655,17 @@ export function RegionsCard({
                   roiModel === "face" ? "bg-[#3B82F6]" : "bg-[#67C23A]"
                 }`}
               />
-              <span className="flex-1 text-[13px] font-medium text-[#2B302B]">
+              <span className="flex-1 text-[13px] font-medium text-[#1D1D21]">
                 ROI {roi.id}
               </span>
-              <span className="whitespace-nowrap font-mono text-[11px] tabular-nums text-[#858C85]">
+              <span className="whitespace-nowrap font-mono text-[11px] tabular-nums text-[#8a8a93]">
                 {Math.round(roi.w * 100)}% × {Math.round(roi.h * 100)}%
               </span>
               <button
                 type="button"
                 onClick={() => onRemoveRoi(roi.id)}
                 aria-label={`Remove ROI ${roi.id}`}
-                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[#6B726B] transition-colors duration-150 hover:bg-white hover:text-[#1B1F1B]"
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[12px] text-[#62626a] transition-colors duration-150 hover:bg-white/70 hover:text-[#0E0E11]"
               >
                 <X size={14} weight="bold" aria-hidden="true" />
               </button>
@@ -675,7 +674,7 @@ export function RegionsCard({
         </ul>
       )}
 
-      <p className="mt-3 text-[12px] leading-relaxed text-[#858C85]">
+      <p className="mt-3 text-[12px] leading-relaxed text-[#8a8a93]">
         Only detections whose centre falls inside a region are kept.{" "}
         {roiModel === "object"
           ? "Object detection uses the classes enabled in Object Detection."
@@ -705,22 +704,22 @@ export function SeatsCard({
   return (
     <section aria-label="Seats" className={`${CARD} flex flex-col`}>
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
           Seats
         </h2>
-        <span className="whitespace-nowrap text-[11.5px] text-[#858C85]">
+        <span className="whitespace-nowrap text-[11.5px] text-[#8a8a93]">
           {seats.length} of 6
         </span>
       </div>
 
       <div className="mt-3">
-        <span className="text-[12px] font-medium text-[#5C635C]">
+        <span className="text-[12px] font-medium text-[#4C4C53]">
           Alert when
         </span>
         <div
           role="group"
           aria-label="Seat alert condition"
-          className="mt-1.5 inline-flex w-full items-center gap-0.5 rounded-[9px] border border-[#E3E7E1] bg-[#F1F3EF] p-0.5"
+          className="mt-1.5 inline-flex w-full items-center gap-0.5 rounded-full border border-white/70 bg-black/[0.06] p-0.5"
         >
           {(["empty", "occupied"] as const).map((mode) => {
             const selected = seatMode === mode;
@@ -730,10 +729,10 @@ export function SeatsCard({
                 type="button"
                 aria-pressed={selected}
                 onClick={() => onSetMode(mode)}
-                className={`inline-flex h-8 flex-1 items-center justify-center rounded-[7px] px-3 text-[12.5px] capitalize transition-colors duration-150 ${
+                className={`inline-flex h-8 flex-1 items-center justify-center rounded-[14px] px-3 text-[12.5px] capitalize transition-colors duration-150 ${
                   selected
-                    ? "bg-white font-medium text-[#1B1F1B] shadow-[0_1px_2px_rgba(20,28,20,0.08)]"
-                    : "text-[#6B726B] hover:text-[#1B1F1B]"
+                    ? "bg-[#0B0B0C] font-medium text-white shadow-[0_10px_20px_-12px_rgba(0,0,0,0.7)]"
+                    : "text-[#62626a] hover:text-[#0E0E11]"
                 }`}
               >
                 {mode}
@@ -741,14 +740,14 @@ export function SeatsCard({
             );
           })}
         </div>
-        <p className="mt-2 text-[12px] leading-relaxed text-[#858C85]">
+        <p className="mt-2 text-[12px] leading-relaxed text-[#8a8a93]">
           {seatMode === "empty"
             ? "Alerts when no person is detected in a marked seat for the set time."
             : "Alerts when the same track ID stays in a marked seat for the set time."}
         </p>
 
         <label className="mt-3 flex items-center justify-between gap-3">
-          <span className="text-[12px] font-medium text-[#5C635C]">
+          <span className="text-[12px] font-medium text-[#4C4C53]">
             After
           </span>
           <span className="inline-flex items-center gap-2">
@@ -760,15 +759,15 @@ export function SeatsCard({
               value={seatSeconds}
               onChange={(event) => onSetSeconds(Number(event.target.value))}
               aria-label="Seat alert seconds"
-              className="h-9 w-20 rounded-[8px] border border-[#DDE2DC] bg-white text-center text-[13px] tabular-nums text-[#1B1F1B] focus:border-[#9BC985] focus:outline-none focus:ring-2 focus:ring-[#6CC63B]/20"
+              className="h-9 w-20 rounded-[18px] border border-white/80 bg-white/70 text-center text-[13px] tabular-nums text-[#0E0E11] focus:border-black/20 focus:outline-none focus:ring-2 focus:ring-black/5"
             />
-            <span className="text-[12.5px] text-[#6B726B]">seconds</span>
+            <span className="text-[12.5px] text-[#62626a]">seconds</span>
           </span>
         </label>
       </div>
 
       {seats.length === 0 ? (
-        <p className="mt-3 text-[13px] leading-[1.55] text-[#6B726B]">
+        <p className="mt-3 text-[13px] leading-[1.55] text-[#62626a]">
           No seats marked yet. Use Draw seat above the feed, then drag over
           each place a person can sit.
         </p>
@@ -790,10 +789,10 @@ export function SeatsCard({
             return (
               <li
                 key={seat.id}
-                className={`flex items-center gap-2 rounded-[8px] border px-2.5 py-2 ${
+                className={`flex items-center gap-2 rounded-[18px] border px-2.5 py-2 ${
                   alert
                     ? "border-[#F1C7C2] bg-[#FDF1EF]"
-                    : "border-[#E3E7E1] bg-[#F8F9F7]"
+                    : "border-white/70 bg-white/55"
                 }`}
               >
                 <span
@@ -802,14 +801,14 @@ export function SeatsCard({
                     alert ? "bg-[#E5484D]" : "bg-[#F59E0B]"
                   }`}
                 />
-                <span className="text-[13px] font-medium text-[#2B302B]">
+                <span className="text-[13px] font-medium text-[#1D1D21]">
                   Seat {seat.id}
                 </span>
                 <span
                   className={`ml-auto whitespace-nowrap text-[11.5px] tabular-nums ${
                     alert
                       ? "font-medium text-[#B42318]"
-                      : "text-[#6B726B]"
+                      : "text-[#62626a]"
                   }`}
                 >
                   {statusText}
@@ -818,7 +817,7 @@ export function SeatsCard({
                   type="button"
                   onClick={() => onRemoveSeat(seat.id)}
                   aria-label={`Remove seat ${seat.id}`}
-                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[#6B726B] transition-colors duration-150 hover:bg-white hover:text-[#1B1F1B]"
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[12px] text-[#62626a] transition-colors duration-150 hover:bg-white/70 hover:text-[#0E0E11]"
                 >
                   <X size={14} weight="bold" aria-hidden="true" />
                 </button>
@@ -828,7 +827,7 @@ export function SeatsCard({
         </ul>
       )}
 
-      <p className="mt-3 text-[12px] leading-relaxed text-[#858C85]">
+      <p className="mt-3 text-[12px] leading-relaxed text-[#8a8a93]">
         A person counts as sitting when their box centre is inside a marked
         seat. A live counter sits above each seated person&apos;s box and keeps
         running through brief detection dropouts.
@@ -851,16 +850,16 @@ export function IntrusionCard({
   return (
     <section aria-label="Intrusion areas" className={`${CARD} flex flex-col`}>
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
           Intrusion areas
         </h2>
-        <span className="whitespace-nowrap text-[11.5px] text-[#858C85]">
+        <span className="whitespace-nowrap text-[11.5px] text-[#8a8a93]">
           {areas.length} of 4
         </span>
       </div>
 
       {areas.length === 0 ? (
-        <p className="mt-3 text-[13px] leading-[1.55] text-[#6B726B]">
+        <p className="mt-3 text-[13px] leading-[1.55] text-[#62626a]">
           No areas marked yet. Click points on the feed to outline an area, add
           as many points as you need, then choose Finish area.
         </p>
@@ -872,10 +871,10 @@ export function IntrusionCard({
             return (
               <li
                 key={area.id}
-                className={`flex items-center gap-2 rounded-[8px] border px-2.5 py-2 ${
+                className={`flex items-center gap-2 rounded-[18px] border px-2.5 py-2 ${
                   active
                     ? "border-[#F1C7C2] bg-[#FDF1EF]"
-                    : "border-[#E3E7E1] bg-[#F8F9F7]"
+                    : "border-white/70 bg-white/55"
                 }`}
               >
                 <span
@@ -884,12 +883,12 @@ export function IntrusionCard({
                     active ? "bg-[#E5484D]" : "bg-[#F59E0B]"
                   }`}
                 />
-                <span className="text-[13px] font-medium text-[#2B302B]">
+                <span className="text-[13px] font-medium text-[#1D1D21]">
                   Area {index + 1}
                 </span>
                 <span
                   className={`ml-auto whitespace-nowrap text-[11.5px] tabular-nums ${
-                    active ? "font-medium text-[#B42318]" : "text-[#6B726B]"
+                    active ? "font-medium text-[#B42318]" : "text-[#62626a]"
                   }`}
                 >
                   {active
@@ -900,7 +899,7 @@ export function IntrusionCard({
                   type="button"
                   onClick={() => onRemoveArea(area.id)}
                   aria-label={`Remove intrusion area ${index + 1}`}
-                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[#6B726B] transition-colors duration-150 hover:bg-white hover:text-[#1B1F1B]"
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[12px] text-[#62626a] transition-colors duration-150 hover:bg-white/70 hover:text-[#0E0E11]"
                 >
                   <X size={14} weight="bold" aria-hidden="true" />
                 </button>
@@ -914,14 +913,14 @@ export function IntrusionCard({
         <button
           type="button"
           onClick={onClear}
-          className="mt-3 inline-flex h-9 items-center justify-center gap-1.5 self-start rounded-[8px] border border-[#DDE2DC] bg-white px-3 text-[12.5px] font-medium text-[#4A514A] transition-colors duration-150 hover:bg-[#F1F3EF]"
+          className="mt-3 inline-flex h-9 items-center justify-center gap-1.5 self-start rounded-[18px] border border-white/80 bg-white/70 px-3 text-[12.5px] font-medium text-[#2A2A2F] transition-colors duration-150 hover:bg-white/90"
         >
           <Trash size={14} aria-hidden="true" />
           Clear areas
         </button>
       ) : null}
 
-      <p className="mt-3 text-[12px] leading-relaxed text-[#858C85]">
+      <p className="mt-3 text-[12px] leading-relaxed text-[#8a8a93]">
         A person is inside an area when their box centre falls inside the
         polygon. Alerts fire as soon as a detected person enters and clear when
         the area is empty.
@@ -946,7 +945,7 @@ export function StaffCard({
   return (
     <section aria-label="Designated area" className={`${CARD} flex flex-col`}>
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
           Designated area
         </h2>
         <span
@@ -955,7 +954,7 @@ export function StaffCard({
               ? "bg-[#FDF1EF] text-[#B42318]"
               : status.present
                 ? "bg-[#F3FBEE] text-[#2D5A24]"
-                : "bg-[#F1F3EF] text-[#6B726B]"
+                : "bg-white/45 text-[#62626a]"
           }`}
         >
           {!area
@@ -969,17 +968,17 @@ export function StaffCard({
       </div>
 
       {!area ? (
-        <p className="mt-3 text-[13px] leading-[1.55] text-[#6B726B]">
+        <p className="mt-3 text-[13px] leading-[1.55] text-[#62626a]">
           No designated area yet. Click points on the feed to outline where
           staff should be, add as many points as you need, then choose Finish
           area.
         </p>
       ) : (
         <p
-          className={`mt-3 rounded-[10px] border px-3 py-2.5 text-[13px] leading-[1.5] ${
+          className={`mt-3 rounded-[20px] border px-3 py-2.5 text-[13px] leading-[1.5] ${
             status.alert
               ? "border-[#F1C7C2] bg-[#FDF1EF] text-[#8A1F16]"
-              : "border-[#E3E7E1] bg-[#F8F9F7] text-[#2B302B]"
+              : "border-white/70 bg-white/55 text-[#1D1D21]"
           }`}
         >
           {status.alert
@@ -991,7 +990,7 @@ export function StaffCard({
       )}
 
       <label className="mt-3 flex items-center justify-between gap-3">
-        <span className="text-[12px] font-medium text-[#5C635C]">
+        <span className="text-[12px] font-medium text-[#4C4C53]">
           Alert after
         </span>
         <span className="inline-flex items-center gap-2">
@@ -1003,21 +1002,21 @@ export function StaffCard({
             value={seconds}
             onChange={(event) => onSetSeconds(Number(event.target.value))}
             aria-label="Staff alert seconds"
-            className="h-9 w-20 rounded-[8px] border border-[#DDE2DC] bg-white text-center text-[13px] tabular-nums text-[#1B1F1B] focus:border-[#9BC985] focus:outline-none focus:ring-2 focus:ring-[#6CC63B]/20"
+            className="h-9 w-20 rounded-[18px] border border-white/80 bg-white/70 text-center text-[13px] tabular-nums text-[#0E0E11] focus:border-black/20 focus:outline-none focus:ring-2 focus:ring-black/5"
           />
-          <span className="text-[12.5px] text-[#6B726B]">seconds</span>
+          <span className="text-[12.5px] text-[#62626a]">seconds</span>
         </span>
       </label>
 
       {area ? (
-        <div className="mt-3 flex items-center justify-between gap-2 rounded-[8px] border border-[#E3E7E1] bg-[#F8F9F7] px-2.5 py-2">
-          <span className="text-[12.5px] text-[#5C635C]">
+        <div className="mt-3 flex items-center justify-between gap-2 rounded-[18px] border border-white/70 bg-white/55 px-2.5 py-2">
+          <span className="text-[12.5px] text-[#4C4C53]">
             Area marked · {area.points.length} points
           </span>
           <button
             type="button"
             onClick={onClear}
-            className="inline-flex h-7 items-center rounded-[6px] border border-[#DDE2DC] bg-white px-2 text-[11.5px] font-medium text-[#4A514A] transition-colors duration-150 hover:bg-[#F1F3EF]"
+            className="inline-flex h-7 items-center rounded-[12px] border border-white/80 bg-white/70 px-2 text-[11.5px] font-medium text-[#2A2A2F] transition-colors duration-150 hover:bg-white/90"
           >
             Clear area
           </button>
@@ -1025,27 +1024,27 @@ export function StaffCard({
       ) : null}
 
       {status.lastSeen ? (
-        <div className="mt-3 flex items-center gap-2.5 rounded-[10px] border border-[#E3E7E1] bg-[#F8F9F7] p-2">
+        <div className="mt-3 flex items-center gap-2.5 rounded-[20px] border border-white/70 bg-white/55 p-2">
           {status.lastSeen.thumbnail ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={status.lastSeen.thumbnail}
               alt={`Last person seen in the area, ID ${formatTrackId(status.lastSeen.trackId)}`}
-              className="h-11 w-11 shrink-0 rounded-[7px] border border-[#E3E7E1] object-cover"
+              className="h-11 w-11 shrink-0 rounded-[14px] border border-white/70 object-cover"
             />
           ) : (
             <span
               aria-hidden="true"
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-[7px] border border-[#E3E7E1] bg-white text-[#858C85]"
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-[14px] border border-white/70 bg-white/70 text-[#8a8a93]"
             >
               <User size={18} aria-hidden="true" />
             </span>
           )}
           <div className="min-w-0">
-            <p className="text-[12.5px] font-medium leading-tight text-[#2B302B]">
+            <p className="text-[12.5px] font-medium leading-tight text-[#1D1D21]">
               Last seen · Person · ID {formatTrackId(status.lastSeen.trackId)}
             </p>
-            <p className="mt-1 text-[11.5px] leading-none text-[#858C85]">
+            <p className="mt-1 text-[11.5px] leading-none text-[#8a8a93]">
               {status.present
                 ? "Currently in the designated area"
                 : `At ${status.lastSeen.timeLabel}${
@@ -1057,12 +1056,12 @@ export function StaffCard({
           </div>
         </div>
       ) : area ? (
-        <p className="mt-3 text-[12px] leading-relaxed text-[#858C85]">
+        <p className="mt-3 text-[12px] leading-relaxed text-[#8a8a93]">
           No one has been seen inside the designated area yet.
         </p>
       ) : null}
 
-      <p className="mt-3 text-[12px] leading-relaxed text-[#858C85]">
+      <p className="mt-3 text-[12px] leading-relaxed text-[#8a8a93]">
         Any tracked person inside the area keeps it covered. When nobody is
         detected inside for the set time, a staff missing alert fires.
       </p>
@@ -1092,16 +1091,16 @@ export function WaitingCard({
   return (
     <section aria-label={title} className={`${CARD} flex flex-col`}>
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
           {title}
         </h2>
-        <span className="whitespace-nowrap text-[11.5px] text-[#858C85]">
+        <span className="whitespace-nowrap text-[11.5px] text-[#8a8a93]">
           {waiters.length} in frame
         </span>
       </div>
 
       {waiters.length === 0 ? (
-        <p className="mt-3 text-[13px] leading-[1.55] text-[#6B726B]">
+        <p className="mt-3 text-[13px] leading-[1.55] text-[#62626a]">
           {canSee
             ? isCount
               ? "No heads detected right now. Each head appears here with a snapshot, track ID and a live timer."
@@ -1115,34 +1114,34 @@ export function WaitingCard({
             return (
               <li
                 key={waiter.trackId}
-                className="flex items-center gap-2.5 rounded-[10px] border border-[#E3E7E1] bg-[#F8F9F7] p-2"
+                className="flex items-center gap-2.5 rounded-[20px] border border-white/70 bg-white/55 p-2"
               >
                 {waiter.snapshot ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={waiter.snapshot}
                     alt={`Snapshot of head ID ${id}`}
-                    className="h-12 w-12 shrink-0 rounded-[8px] border border-[#DDE2DC] object-cover"
+                    className="h-12 w-12 shrink-0 rounded-[18px] border border-white/80 object-cover"
                   />
                 ) : (
                   <span
                     aria-hidden="true"
-                    className="grid h-12 w-12 shrink-0 place-items-center rounded-[8px] border border-[#DDE2DC] bg-white text-[#858C85]"
+                    className="grid h-12 w-12 shrink-0 place-items-center rounded-[18px] border border-white/80 bg-white/70 text-[#8a8a93]"
                   >
                     <User size={20} aria-hidden="true" />
                   </span>
                 )}
                 <div className="min-w-0 flex-1">
-                  <p className="text-[13px] font-semibold leading-tight tracking-[-0.01em] text-[#1B1F1B]">
+                  <p className="text-[13px] font-semibold leading-tight tracking-[-0.01em] text-[#0E0E11]">
                     Head · ID {id}
                   </p>
-                  <p className="mt-1 text-[11.5px] leading-[1.35] text-[#6B726B]">
+                  <p className="mt-1 text-[11.5px] leading-[1.35] text-[#62626a]">
                     {rowLabel(waiter.elapsed)}
                   </p>
                 </div>
                 <span
                   aria-label={`Timer ${formatWaitClock(waiter.elapsed)}`}
-                  className="ml-auto shrink-0 rounded-[6px] bg-[#101210] px-2 py-1 font-mono text-[11.5px] font-semibold leading-none tabular-nums text-[#D9F7C5]"
+                  className="ml-auto shrink-0 rounded-[12px] bg-[#101210] px-2 py-1 font-mono text-[11.5px] font-semibold leading-none tabular-nums text-[#D9F7C5]"
                 >
                   {formatWaitClock(waiter.elapsed)}
                 </span>
@@ -1152,7 +1151,7 @@ export function WaitingCard({
         </ul>
       )}
 
-      <p className="mt-3 text-[12px] leading-relaxed text-[#858C85]">
+      <p className="mt-3 text-[12px] leading-relaxed text-[#8a8a93]">
         {isCount
           ? "Each head keeps the same ID and timer while it stays in frame. A new timer starts if a head leaves and comes back."
           : "A person keeps the same timer while tracked; the counter above each head updates live. The timer starts again if they leave the frame."}
@@ -1181,10 +1180,10 @@ function PhotoUploadButton({
   const inactive = disabled || busy;
   return (
     <label
-      className={`relative inline-flex h-9 w-full items-center justify-center gap-2 rounded-[8px] px-3 text-[12.5px] font-medium transition-colors duration-150 ${
+      className={`relative inline-flex h-9 w-full items-center justify-center gap-2 rounded-[18px] px-3 text-[12.5px] font-medium transition-colors duration-150 ${
         tone === "dark"
-          ? "bg-[#1D201D] text-white hover:bg-[#2B2F2B]"
-          : "border border-[#DDE2DC] bg-white text-[#2A2F2A] hover:bg-[#F1F3EF]"
+          ? "bg-[#0B0B0C] text-white hover:bg-[#232326]"
+          : "border border-white/80 bg-white/70 text-[#111114] hover:bg-white/90"
       } ${inactive ? "cursor-default opacity-55" : "cursor-pointer"}`}
     >
       <UploadSimple size={15} weight="bold" aria-hidden="true" />
@@ -1213,9 +1212,9 @@ function RecognitionNote({
   if (status === "ready") return null;
   return (
     <p
-      className={`mt-2 rounded-[8px] px-3 py-2 text-[12px] leading-[1.45] ${
+      className={`mt-2 rounded-[18px] px-3 py-2 text-[12px] leading-[1.45] ${
         status === "loading"
-          ? "border border-[#DDE2DC] bg-[#F8F9F7] text-[#6B726B]"
+          ? "border border-white/80 bg-white/55 text-[#62626a]"
           : "border border-[#F1C7C2] bg-[#FDF1EF] text-[#A1281D]"
       }`}
     >
@@ -1243,22 +1242,22 @@ function RegistrationForm({
         event.preventDefault();
         if (name.trim()) onCreate(name);
       }}
-      className="mt-3 rounded-[10px] border border-[#DDE2DC] bg-[#F8F9F7] p-3"
+      className="mt-3 rounded-[20px] border border-white/80 bg-white/55 p-3"
     >
       <div className="flex items-start gap-3">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={pending.thumbnail}
           alt="Captured face preview"
-          className="h-14 w-14 shrink-0 rounded-[8px] border border-[#E3E7E1] object-cover"
+          className="h-14 w-14 shrink-0 rounded-[18px] border border-white/70 object-cover"
         />
         <div className="min-w-0 flex-1">
-          <span className="block text-[11px] font-medium uppercase tracking-[0.06em] text-[#858C85]">
+          <span className="block text-[11px] font-medium uppercase tracking-[0.06em] text-[#8a8a93]">
             {pending.source === "photo" ? "From uploaded photo" : "From live feed"}
           </span>
           <label
             htmlFor="person-name"
-            className="mt-1 block text-[12px] font-medium text-[#5C635C]"
+            className="mt-1 block text-[12px] font-medium text-[#4C4C53]"
           >
             Name this person
           </label>
@@ -1270,7 +1269,7 @@ function RegistrationForm({
             maxLength={24}
             placeholder="Enter name"
             autoComplete="off"
-            className="mt-1.5 h-9 w-full rounded-[8px] border border-[#DDE2DC] bg-white px-2.5 text-[13px] text-[#1B1F1B] placeholder:text-[#9AA19A] focus:border-[#9BC985] focus:outline-none focus:ring-2 focus:ring-[#6CC63B]/20"
+            className="mt-1.5 h-9 w-full rounded-[18px] border border-white/80 bg-white/70 px-2.5 text-[13px] text-[#0E0E11] placeholder:text-[#9a9aa3] focus:border-black/20 focus:outline-none focus:ring-2 focus:ring-black/5"
           />
         </div>
       </div>
@@ -1279,7 +1278,7 @@ function RegistrationForm({
         <button
           type="submit"
           disabled={!name.trim()}
-          className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[8px] bg-[#1D201D] px-3 text-[12.5px] font-medium text-white transition-colors duration-150 hover:bg-[#2B2F2B] disabled:cursor-default disabled:bg-[#DDE1DC] disabled:text-[#8A918A]"
+          className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[18px] bg-[#0B0B0C] px-3 text-[12.5px] font-medium text-white transition-colors duration-150 hover:bg-[#232326] disabled:cursor-default disabled:bg-black/10 disabled:text-black/35"
         >
           <Check size={14} weight="bold" aria-hidden="true" />
           Save person
@@ -1287,7 +1286,7 @@ function RegistrationForm({
         <button
           type="button"
           onClick={onCancel}
-          className="inline-flex h-9 items-center rounded-[8px] border border-[#DDE2DC] bg-white px-3 text-[12.5px] font-medium text-[#4A514A] transition-colors duration-150 hover:bg-[#F1F3EF]"
+          className="inline-flex h-9 items-center rounded-[18px] border border-white/80 bg-white/70 px-3 text-[12.5px] font-medium text-[#2A2A2F] transition-colors duration-150 hover:bg-white/90"
         >
           Cancel
         </button>
@@ -1333,16 +1332,16 @@ export function PeopleCard({
   return (
     <section aria-label="People" className={`${CARD} flex flex-col`}>
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
           People
         </h2>
-        <span className="whitespace-nowrap text-[11.5px] text-[#858C85]">
+        <span className="whitespace-nowrap text-[11.5px] text-[#8a8a93]">
           {registeredPeople.length} registered
         </span>
       </div>
 
       {registeredPeople.length === 0 ? (
-        <p className="mt-3 text-[13px] leading-[1.55] text-[#6B726B]">
+        <p className="mt-3 text-[13px] leading-[1.55] text-[#62626a]">
           No one registered yet. Upload a photo of a person, or capture their
           face from the feed, and they will be shown with an accuracy score
           whenever they appear in the live feed.
@@ -1356,25 +1355,25 @@ export function PeopleCard({
             return (
               <li
                 key={person.id}
-                className={`flex items-center gap-2.5 rounded-[8px] border p-1.5 pr-2 ${
+                className={`flex items-center gap-2.5 rounded-[18px] border p-1.5 pr-2 ${
                   live
                     ? "border-[#BFE3AE] bg-[#F1FAEB]"
-                    : "border-[#E3E7E1] bg-[#F8F9F7]"
+                    : "border-white/70 bg-white/55"
                 }`}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={person.thumbnail}
                   alt={`${person.name} photo`}
-                  className="h-11 w-11 shrink-0 rounded-[6px] border border-[#E3E7E1] object-cover"
+                  className="h-11 w-11 shrink-0 rounded-[12px] border border-white/70 object-cover"
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[13px] font-medium leading-tight text-[#2B302B]">
+                  <p className="truncate text-[13px] font-medium leading-tight text-[#1D1D21]">
                     {person.name}
                   </p>
                   <p
                     className={`mt-1 flex items-center gap-1.5 text-[11.5px] leading-none ${
-                      live ? "font-medium text-[#2C7A16]" : "text-[#858C85]"
+                      live ? "font-medium text-[#2C7A16]" : "text-[#8a8a93]"
                     }`}
                   >
                     {live ? (
@@ -1394,7 +1393,7 @@ export function PeopleCard({
                   type="button"
                   onClick={() => onRemovePerson(person.id)}
                   aria-label={`Remove ${person.name}`}
-                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[#6B726B] transition-colors duration-150 hover:bg-white hover:text-[#1B1F1B]"
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[12px] text-[#62626a] transition-colors duration-150 hover:bg-white/70 hover:text-[#0E0E11]"
                 >
                   <X size={14} weight="bold" aria-hidden="true" />
                 </button>
@@ -1413,13 +1412,13 @@ export function PeopleCard({
         />
       ) : faceEnrolling && !photoProcessing ? (
         <div className="mt-3">
-          <p className="rounded-[8px] border border-[#F1E0BC] bg-[#FEF8EA] px-3 py-2 text-[12.5px] leading-[1.45] text-[#8A5A12]">
+          <p className="rounded-[18px] border border-[#F1E0BC] bg-[#FEF8EA] px-3 py-2 text-[12.5px] leading-[1.45] text-[#8A5A12]">
             Click a face in the feed to capture it.
           </p>
           <button
             type="button"
             onClick={onCancelEnrollment}
-            className="mt-2 inline-flex h-9 w-full items-center justify-center rounded-[8px] border border-[#DDE2DC] bg-white px-3 text-[12.5px] font-medium text-[#4A514A] transition-colors duration-150 hover:bg-[#F1F3EF]"
+            className="mt-2 inline-flex h-9 w-full items-center justify-center rounded-[18px] border border-white/80 bg-white/70 px-3 text-[12.5px] font-medium text-[#2A2A2F] transition-colors duration-150 hover:bg-white/90"
           >
             Cancel registration
           </button>
@@ -1438,7 +1437,7 @@ export function PeopleCard({
             type="button"
             onClick={onStartEnrollment}
             disabled={!canRegister || faceApiStatus !== "ready" || photoProcessing}
-            className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-[8px] border border-[#DDE2DC] bg-white px-3 text-[12.5px] font-medium text-[#2A2F2A] transition-colors duration-150 hover:bg-[#F1F3EF] disabled:cursor-default disabled:opacity-50"
+            className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-[18px] border border-white/80 bg-white/70 px-3 text-[12.5px] font-medium text-[#111114] transition-colors duration-150 hover:bg-white/90 disabled:cursor-default disabled:opacity-50"
           >
             <ScanSmiley size={15} weight="bold" aria-hidden="true" />
             Register face from feed
@@ -1449,14 +1448,14 @@ export function PeopleCard({
       {photoError ? (
         <p
           role="alert"
-          className="mt-2 rounded-[8px] border border-[#F1C7C2] bg-[#FDF1EF] px-3 py-2 text-[12px] leading-[1.45] text-[#A1281D]"
+          className="mt-2 rounded-[18px] border border-[#F1C7C2] bg-[#FDF1EF] px-3 py-2 text-[12px] leading-[1.45] text-[#A1281D]"
         >
           {photoError}
         </p>
       ) : null}
       <RecognitionNote status={faceApiStatus} />
 
-      <p className="mt-3 text-[12px] leading-relaxed text-[#858C85]">
+      <p className="mt-3 text-[12px] leading-relaxed text-[#8a8a93]">
         Faces are matched locally with face-api.js descriptors; three matching
         frames name the track and show its accuracy. People and photos stay in
         this browser.
@@ -1502,16 +1501,16 @@ export function BlacklistCard({
   return (
     <section aria-label="Blacklist" className={`${CARD} flex flex-col`}>
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
           Blacklist
         </h2>
-        <span className="whitespace-nowrap text-[11.5px] text-[#858C85]">
+        <span className="whitespace-nowrap text-[11.5px] text-[#8a8a93]">
           {people.length} {people.length === 1 ? "person" : "people"}
         </span>
       </div>
 
       {people.length === 0 ? (
-        <p className="mt-3 text-[13px] leading-[1.55] text-[#6B726B]">
+        <p className="mt-3 text-[13px] leading-[1.55] text-[#62626a]">
           No one blacklisted yet. Upload a photo of a person to watch for. If
           they appear in the live feed, a red alert shows their photo on the
           left of the feed.
@@ -1523,27 +1522,27 @@ export function BlacklistCard({
             return (
               <li
                 key={person.id}
-                className={`flex items-center gap-2.5 rounded-[8px] border p-1.5 pr-2 ${
+                className={`flex items-center gap-2.5 rounded-[18px] border p-1.5 pr-2 ${
                   alert
                     ? "border-[#F1C7C2] bg-[#FDF1EF]"
-                    : "border-[#E3E7E1] bg-[#F8F9F7]"
+                    : "border-white/70 bg-white/55"
                 }`}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={person.thumbnail}
                   alt={`${person.name} blacklist photo`}
-                  className="h-11 w-11 shrink-0 rounded-[6px] border border-[#E3E7E1] object-cover"
+                  className="h-11 w-11 shrink-0 rounded-[12px] border border-white/70 object-cover"
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[13px] font-medium leading-tight text-[#2B302B]">
+                  <p className="truncate text-[13px] font-medium leading-tight text-[#1D1D21]">
                     {person.name}
                   </p>
                   <p
                     className={`mt-1 flex items-center gap-1.5 text-[11.5px] leading-none ${
                       alert
                         ? "font-semibold text-[#B42318]"
-                        : "text-[#858C85]"
+                        : "text-[#8a8a93]"
                     }`}
                   >
                     {alert ? (
@@ -1560,7 +1559,7 @@ export function BlacklistCard({
                   type="button"
                   onClick={() => onRemovePerson(person.id)}
                   aria-label={`Remove ${person.name} from blacklist`}
-                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[#6B726B] transition-colors duration-150 hover:bg-white hover:text-[#1B1F1B]"
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[12px] text-[#62626a] transition-colors duration-150 hover:bg-white/70 hover:text-[#0E0E11]"
                 >
                   <X size={14} weight="bold" aria-hidden="true" />
                 </button>
@@ -1579,13 +1578,13 @@ export function BlacklistCard({
         />
       ) : faceEnrolling && !photoProcessing ? (
         <div className="mt-3">
-          <p className="rounded-[8px] border border-[#F1E0BC] bg-[#FEF8EA] px-3 py-2 text-[12.5px] leading-[1.45] text-[#8A5A12]">
+          <p className="rounded-[18px] border border-[#F1E0BC] bg-[#FEF8EA] px-3 py-2 text-[12.5px] leading-[1.45] text-[#8A5A12]">
             Click a face in the feed to add that person to the blacklist.
           </p>
           <button
             type="button"
             onClick={onCancelEnrollment}
-            className="mt-2 inline-flex h-9 w-full items-center justify-center rounded-[8px] border border-[#DDE2DC] bg-white px-3 text-[12.5px] font-medium text-[#4A514A] transition-colors duration-150 hover:bg-[#F1F3EF]"
+            className="mt-2 inline-flex h-9 w-full items-center justify-center rounded-[18px] border border-white/80 bg-white/70 px-3 text-[12.5px] font-medium text-[#2A2A2F] transition-colors duration-150 hover:bg-white/90"
           >
             Cancel
           </button>
@@ -1604,7 +1603,7 @@ export function BlacklistCard({
             type="button"
             onClick={onStartEnrollment}
             disabled={!canRegister || faceApiStatus !== "ready" || photoProcessing}
-            className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-[8px] border border-[#DDE2DC] bg-white px-3 text-[12.5px] font-medium text-[#2A2F2A] transition-colors duration-150 hover:bg-[#F1F3EF] disabled:cursor-default disabled:opacity-50"
+            className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-[18px] border border-white/80 bg-white/70 px-3 text-[12.5px] font-medium text-[#111114] transition-colors duration-150 hover:bg-white/90 disabled:cursor-default disabled:opacity-50"
           >
             <Camera size={15} weight="bold" aria-hidden="true" />
             Pick face from feed
@@ -1615,14 +1614,14 @@ export function BlacklistCard({
       {photoError ? (
         <p
           role="alert"
-          className="mt-2 rounded-[8px] border border-[#F1C7C2] bg-[#FDF1EF] px-3 py-2 text-[12px] leading-[1.45] text-[#A1281D]"
+          className="mt-2 rounded-[18px] border border-[#F1C7C2] bg-[#FDF1EF] px-3 py-2 text-[12px] leading-[1.45] text-[#A1281D]"
         >
           {photoError}
         </p>
       ) : null}
       <RecognitionNote status={faceApiStatus} />
 
-      <p className="mt-3 text-[12px] leading-relaxed text-[#858C85]">
+      <p className="mt-3 text-[12px] leading-relaxed text-[#8a8a93]">
         A live face that matches a blacklisted photo on three frames triggers
         &ldquo;Blacklisted person detected&rdquo; with the uploaded photo and
         accuracy. The list stays in this browser.
@@ -1641,16 +1640,16 @@ export function CapturedFacesCard({
   return (
     <section aria-label="Captured faces" className={`${CARD} flex flex-col`}>
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
           Captured faces
         </h2>
-        <span className="flex items-center gap-2 whitespace-nowrap text-[11.5px] text-[#858C85]">
+        <span className="flex items-center gap-2 whitespace-nowrap text-[11.5px] text-[#8a8a93]">
           {captures.length} saved
           {captures.length > 0 ? (
             <button
               type="button"
               onClick={onClear}
-              className="inline-flex h-6 items-center rounded-[6px] border border-[#DDE2DC] bg-white px-2 text-[11px] font-medium text-[#4A514A] transition-colors duration-150 hover:bg-[#F1F3EF]"
+              className="inline-flex h-6 items-center rounded-[12px] border border-white/80 bg-white/70 px-2 text-[11px] font-medium text-[#2A2A2F] transition-colors duration-150 hover:bg-white/90"
             >
               Clear
             </button>
@@ -1659,7 +1658,7 @@ export function CapturedFacesCard({
       </div>
 
       {captures.length === 0 ? (
-        <p className="mt-3 text-[13px] leading-[1.55] text-[#6B726B]">
+        <p className="mt-3 text-[13px] leading-[1.55] text-[#62626a]">
           No captured faces yet. Every tracked face is captured as a photo with
           its face embedding while DeepSORT Tracking is active.
         </p>
@@ -1671,7 +1670,7 @@ export function CapturedFacesCard({
           {captures.map((capture) => (
             <li
               key={capture.id}
-              className="relative overflow-hidden rounded-[8px] border border-[#E3E7E1] bg-[#F8F9F7]"
+              className="relative overflow-hidden rounded-[18px] border border-white/70 bg-white/55"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -1690,7 +1689,7 @@ export function CapturedFacesCard({
         </ul>
       )}
 
-      <p className="mt-3 text-[12px] leading-relaxed text-[#858C85]">
+      <p className="mt-3 text-[12px] leading-relaxed text-[#8a8a93]">
         Newest first. Photos and embeddings are kept in memory for this
         session, up to 48 captures.
       </p>
@@ -1713,10 +1712,10 @@ export function CaptureSearchCard({
     <section aria-label="Photo match results" className={`${CARD} flex flex-col`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+          <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
             Find a face in captured photos
           </h2>
-          <p className="mt-1.5 text-[12.5px] leading-none text-[#6B726B]">
+          <p className="mt-1.5 text-[12.5px] leading-none text-[#62626a]">
             Upload a photo and matches appear here as photos, newest first.
           </p>
         </div>
@@ -1740,7 +1739,7 @@ export function CaptureSearchCard({
             <button
               type="button"
               onClick={onClear}
-              className="inline-flex h-9 items-center rounded-[8px] border border-[#DDE2DC] bg-white px-3 text-[12.5px] font-medium text-[#4A514A] transition-colors duration-150 hover:bg-[#F1F3EF]"
+              className="inline-flex h-9 items-center rounded-[18px] border border-white/80 bg-white/70 px-3 text-[12.5px] font-medium text-[#2A2A2F] transition-colors duration-150 hover:bg-white/90"
             >
               Clear search
             </button>
@@ -1751,7 +1750,7 @@ export function CaptureSearchCard({
       {search.status === "error" && search.error ? (
         <p
           role="alert"
-          className="mt-3 rounded-[8px] border border-[#F1C7C2] bg-[#FDF1EF] px-3 py-2 text-[12.5px] leading-[1.45] text-[#A1281D]"
+          className="mt-3 rounded-[18px] border border-[#F1C7C2] bg-[#FDF1EF] px-3 py-2 text-[12.5px] leading-[1.45] text-[#A1281D]"
         >
           {search.error}
         </p>
@@ -1765,17 +1764,17 @@ export function CaptureSearchCard({
               <img
                 src={search.thumbnail}
                 alt="Uploaded search photo face"
-                className="h-14 w-14 shrink-0 rounded-[10px] border border-[#E3E7E1] object-cover"
+                className="h-14 w-14 shrink-0 rounded-[20px] border border-white/70 object-cover"
               />
             ) : null}
             <div>
-              <p className="text-[14px] font-semibold leading-none text-[#1B1F1B]">
+              <p className="text-[14px] font-semibold leading-none text-[#0E0E11]">
                 {search.matches.length}{" "}
                 {search.matches.length === 1 ? "match" : "matches"} in{" "}
                 {capturesCount} captured{" "}
                 {capturesCount === 1 ? "photo" : "photos"}
               </p>
-              <p className="mt-1.5 text-[12px] leading-none text-[#6B726B]">
+              <p className="mt-1.5 text-[12px] leading-none text-[#62626a]">
                 Ordered by time · newest first · matches update as new faces
                 are captured
               </p>
@@ -1783,7 +1782,7 @@ export function CaptureSearchCard({
           </div>
 
           {search.matches.length === 0 ? (
-            <p className="rounded-[10px] border border-[#E3E7E1] bg-[#F8F9F7] px-3 py-3 text-[13px] leading-[1.5] text-[#6B726B]">
+            <p className="rounded-[20px] border border-white/70 bg-white/55 px-3 py-3 text-[13px] leading-[1.5] text-[#62626a]">
               No matching faces in the captured photos yet. New captures are
               compared with the uploaded photo automatically.
             </p>
@@ -1795,7 +1794,7 @@ export function CaptureSearchCard({
               {search.matches.map((match) => (
                 <li
                   key={match.capture.id}
-                  className="relative overflow-hidden rounded-[10px] border border-[#E3E7E1] bg-[#F8F9F7]"
+                  className="relative overflow-hidden rounded-[20px] border border-white/70 bg-white/55"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
@@ -1818,11 +1817,11 @@ export function CaptureSearchCard({
           )}
         </div>
       ) : search.status === "processing" ? (
-        <p className="mt-3 rounded-[10px] border border-[#E3E7E1] bg-[#F8F9F7] px-3 py-3 text-[13px] leading-[1.5] text-[#6B726B]">
+        <p className="mt-3 rounded-[20px] border border-white/70 bg-white/55 px-3 py-3 text-[13px] leading-[1.5] text-[#62626a]">
           Finding the face in that photo…
         </p>
       ) : search.status === "idle" ? (
-        <p className="mt-3 rounded-[10px] border border-[#E3E7E1] bg-[#F8F9F7] px-3 py-3 text-[13px] leading-[1.5] text-[#6B726B]">
+        <p className="mt-3 rounded-[20px] border border-white/70 bg-white/55 px-3 py-3 text-[13px] leading-[1.5] text-[#62626a]">
           {capturesCount === 0
             ? "Captured photos will appear on the right as faces are tracked. Upload a photo here at any time to search them."
             : "Upload a clear, front-facing photo. Matches from the captured faces appear here as photos with time, ID and accuracy."}
@@ -1878,14 +1877,14 @@ export function FrameCountCard({
     const ratio = count && count > 0 ? 1 : 0;
     return (
       <section aria-label="Faces in frame" className={`${CARD} flex flex-col`}>
-        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
           Faces in frame
         </h2>
-        <p className="mt-4 text-[34px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
+        <p className="mt-4 glass-stat text-[40px] leading-none tabular-nums text-[#0E0E11]">
           {count ?? "—"}
         </p>
         <div
-          className="mt-4 h-2 w-full overflow-hidden rounded-full bg-[#E9ECE7]"
+          className="mt-4 h-2 w-full overflow-hidden rounded-full bg-black/10"
           role="img"
           aria-label={`${count ?? 0} faces in frame`}
         >
@@ -1894,7 +1893,7 @@ export function FrameCountCard({
             style={{ transform: `scaleX(${ratio})` }}
           />
         </div>
-        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#6B726B]">
+        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#62626a]">
           {!ready
             ? waitingLabel(activeFeature, cameraMode, modelStatus)
             : count
@@ -1912,14 +1911,14 @@ export function FrameCountCard({
     const ratio = total > 0 ? 1 : 0;
     return (
       <section aria-label="Captures stored" className={`${CARD} flex flex-col`}>
-        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
           Captures stored
         </h2>
-        <p className="mt-4 text-[34px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
+        <p className="mt-4 glass-stat text-[40px] leading-none tabular-nums text-[#0E0E11]">
           {total}
         </p>
         <div
-          className="mt-4 h-2 w-full overflow-hidden rounded-full bg-[#E9ECE7]"
+          className="mt-4 h-2 w-full overflow-hidden rounded-full bg-black/10"
           role="img"
           aria-label={`${total} captured faces stored`}
         >
@@ -1928,7 +1927,7 @@ export function FrameCountCard({
             style={{ transform: `scaleX(${ratio})` }}
           />
         </div>
-        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#6B726B]">
+        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#62626a]">
           {!ready
             ? waitingLabel(activeFeature, cameraMode, modelStatus)
             : total === 0
@@ -1948,14 +1947,14 @@ export function FrameCountCard({
     );
     return (
       <section aria-label="Monitored areas" className={`${CARD} flex flex-col`}>
-        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
           Monitored areas
         </h2>
-        <p className="mt-4 text-[34px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
+        <p className="mt-4 glass-stat text-[40px] leading-none tabular-nums text-[#0E0E11]">
           {intrusionAreasCount}
         </p>
         <div
-          className="mt-4 h-2 w-full overflow-hidden rounded-full bg-[#E9ECE7]"
+          className="mt-4 h-2 w-full overflow-hidden rounded-full bg-black/10"
           role="img"
           aria-label={`${intrusionAreasCount} marked areas`}
         >
@@ -1964,7 +1963,7 @@ export function FrameCountCard({
             style={{ transform: `scaleX(${intrusionAreasCount > 0 ? 1 : 0})` }}
           />
         </div>
-        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#6B726B]">
+        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#62626a]">
           {!ready
             ? waitingLabel(activeFeature, cameraMode, modelStatus)
             : intrusionAreasCount === 0
@@ -1986,14 +1985,14 @@ export function FrameCountCard({
         aria-label="Time without staff"
         className={`${CARD} flex flex-col`}
       >
-        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
           Time without staff
         </h2>
-        <p className="mt-4 text-[34px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
+        <p className="mt-4 glass-stat text-[40px] leading-none tabular-nums text-[#0E0E11]">
           {ready && staffStatus.hasArea ? formatSeconds(missing) : "—"}
         </p>
         <div
-          className="mt-4 h-2 w-full overflow-hidden rounded-full bg-[#E9ECE7]"
+          className="mt-4 h-2 w-full overflow-hidden rounded-full bg-black/10"
           role="img"
           aria-label={`${Math.round(ratio * 100)}% of the staff alert time elapsed`}
         >
@@ -2009,7 +2008,7 @@ export function FrameCountCard({
             }}
           />
         </div>
-        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#6B726B]">
+        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#62626a]">
           {!ready
             ? waitingLabel(activeFeature, cameraMode, modelStatus)
             : !staffStatus.hasArea
@@ -2034,15 +2033,15 @@ export function FrameCountCard({
 
     return (
       <section aria-label="Longest wait" className={`${CARD} flex flex-col`}>
-        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
           Longest wait
         </h2>
 
-        <p className="mt-4 text-[34px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
+        <p className="mt-4 glass-stat text-[40px] leading-none tabular-nums text-[#0E0E11]">
           {ready ? (longest ? formatWaitClock(longest.elapsed) : "0:00") : "—"}
         </p>
 
-        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#6B726B]">
+        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#62626a]">
           {!ready
             ? waitingLabel(activeFeature, cameraMode, modelStatus)
             : longest
@@ -2058,16 +2057,16 @@ export function FrameCountCard({
     const ratio = count && count > 0 ? 1 : 0;
     return (
       <section aria-label="Heads in frame" className={`${CARD} flex flex-col`}>
-        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
           Heads in frame
         </h2>
 
-        <p className="mt-4 text-[34px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
+        <p className="mt-4 glass-stat text-[40px] leading-none tabular-nums text-[#0E0E11]">
           {count ?? "—"}
         </p>
 
         <div
-          className="mt-4 h-2 w-full overflow-hidden rounded-full bg-[#E9ECE7]"
+          className="mt-4 h-2 w-full overflow-hidden rounded-full bg-black/10"
           role="img"
           aria-label={`${count ?? 0} heads detected`}
         >
@@ -2077,7 +2076,7 @@ export function FrameCountCard({
           />
         </div>
 
-        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#6B726B]">
+        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#62626a]">
           {!ready
             ? waitingLabel(activeFeature, cameraMode, modelStatus)
             : count
@@ -2091,16 +2090,16 @@ export function FrameCountCard({
   if (activeFeature === "seat") {
     return (
       <section aria-label="Time rule" className={`${CARD} flex flex-col`}>
-        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
           Time rule
         </h2>
 
-        <p className="mt-4 text-[34px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
+        <p className="mt-4 glass-stat text-[40px] leading-none tabular-nums text-[#0E0E11]">
           {formatSeconds(seatSeconds)}
         </p>
 
         <div
-          className="mt-4 h-2 w-full overflow-hidden rounded-full bg-[#E9ECE7]"
+          className="mt-4 h-2 w-full overflow-hidden rounded-full bg-black/10"
           role="img"
           aria-label={`Seat alert after ${formatSeconds(seatSeconds)}`}
         >
@@ -2110,7 +2109,7 @@ export function FrameCountCard({
           />
         </div>
 
-        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#6B726B]">
+        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#62626a]">
           {seatMode === "occupied"
             ? "Alert when the same person stays this long"
             : "Alert when a seat stays empty this long"}
@@ -2124,16 +2123,16 @@ export function FrameCountCard({
     const ratio = count && count > 0 ? 1 : 0;
     return (
       <section aria-label="People in frame" className={`${CARD} flex flex-col`}>
-        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
           People in frame
         </h2>
 
-        <p className="mt-4 text-[34px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
+        <p className="mt-4 glass-stat text-[40px] leading-none tabular-nums text-[#0E0E11]">
           {count ?? "—"}
         </p>
 
         <div
-          className="mt-4 h-2 w-full overflow-hidden rounded-full bg-[#E9ECE7]"
+          className="mt-4 h-2 w-full overflow-hidden rounded-full bg-black/10"
           role="img"
           aria-label={`${count ?? 0} people feeding the heat map`}
         >
@@ -2143,7 +2142,7 @@ export function FrameCountCard({
           />
         </div>
 
-        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#6B726B]">
+        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#62626a]">
           {!ready
             ? waitingLabel(activeFeature, cameraMode, modelStatus)
             : count
@@ -2158,16 +2157,16 @@ export function FrameCountCard({
     const hasStream = ready && streamInfo !== null;
     return (
       <section aria-label="Stream quality" className={`${CARD} flex flex-col`}>
-        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
           Stream quality
         </h2>
 
-        <p className="mt-4 text-[34px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
+        <p className="mt-4 glass-stat text-[40px] leading-none tabular-nums text-[#0E0E11]">
           {hasStream ? `${streamInfo.height}p` : "—"}
         </p>
 
         <div
-          className="mt-4 h-2 w-full overflow-hidden rounded-full bg-[#E9ECE7]"
+          className="mt-4 h-2 w-full overflow-hidden rounded-full bg-black/10"
           role="img"
           aria-label={
             hasStream
@@ -2181,7 +2180,7 @@ export function FrameCountCard({
           />
         </div>
 
-        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#6B726B]">
+        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#62626a]">
           {hasStream
             ? `${streamInfo.width} × ${streamInfo.height} · raw webcam feed`
             : waitingLabel(activeFeature, cameraMode, modelStatus)}
@@ -2213,16 +2212,16 @@ export function FrameCountCard({
 
     return (
       <section aria-label="Health score" className={`${CARD} flex flex-col`}>
-        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
           Health score
         </h2>
 
-        <p className="mt-4 text-[34px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
+        <p className="mt-4 glass-stat text-[40px] leading-none tabular-nums text-[#0E0E11]">
           {score ?? "—"}
         </p>
 
         <div
-          className="mt-4 h-2 w-full overflow-hidden rounded-full bg-[#E9ECE7]"
+          className="mt-4 h-2 w-full overflow-hidden rounded-full bg-black/10"
           role="img"
           aria-label={
             score !== null
@@ -2239,7 +2238,7 @@ export function FrameCountCard({
           />
         </div>
 
-        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#6B726B]">
+        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#62626a]">
           {subtitle}
         </p>
       </section>
@@ -2307,21 +2306,21 @@ export function FrameCountCard({
       aria-label={isFace ? "Face count" : "People count"}
       className={`${CARD} flex flex-col`}
     >
-      <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+      <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
         {isFace ? "Face count" : "People count"}
       </h2>
 
-      <p className="mt-4 text-[34px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
+      <p className="mt-4 glass-stat text-[40px] leading-none tabular-nums text-[#0E0E11]">
         {value ?? "—"}
         {!isFace ? (
-          <span className="ml-1.5 text-[18px] font-medium tracking-normal text-[#8A918A]">
+          <span className="ml-1.5 text-[18px] font-medium tracking-normal text-[#8a8a93]">
             / {total}
           </span>
         ) : null}
       </p>
 
       <div
-        className="mt-4 h-2 w-full overflow-hidden rounded-full bg-[#E9ECE7]"
+        className="mt-4 h-2 w-full overflow-hidden rounded-full bg-black/10"
         role="img"
         aria-label={
           isFace
@@ -2335,7 +2334,7 @@ export function FrameCountCard({
         />
       </div>
 
-      <p className="mt-2.5 text-[13px] leading-[1.45] text-[#6B726B]">
+      <p className="mt-2.5 text-[13px] leading-[1.45] text-[#62626a]">
         {subtitle}
       </p>
     </section>
@@ -2417,21 +2416,21 @@ export function ActiveModeCard({
 
   return (
     <section aria-label="Active mode" className={`${CARD} flex flex-col`}>
-      <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+      <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
         Active mode
       </h2>
 
-      <p className="mt-4 text-[22px] font-semibold leading-[1.2] tracking-[-0.015em] text-[#1A1D1A]">
+      <p className="mt-4 text-[22px] font-semibold leading-[1.2] tracking-[-0.015em] text-[#0E0E11]">
         {title}
       </p>
 
-      <p className="mt-2.5 max-w-[30ch] text-[13px] leading-[1.55] text-[#6B726B]">
+      <p className="mt-2.5 max-w-[30ch] text-[13px] leading-[1.55] text-[#62626a]">
         {description}
       </p>
 
       {activeFeature === "heatmap" ? (
         <>
-          <div className="mt-4 flex items-center gap-2 text-[11px] text-[#858C85]">
+          <div className="mt-4 flex items-center gap-2 text-[11px] text-[#8a8a93]">
             <span>Low</span>
             <span
               aria-hidden="true"
@@ -2443,7 +2442,7 @@ export function ActiveModeCard({
             <button
               type="button"
               onClick={onResetHeatmap}
-              className="mt-4 inline-flex h-9 items-center gap-2 self-start rounded-[8px] border border-[#DDE2DC] bg-white px-3 text-[12.5px] font-medium text-[#2A2F2A] transition-colors duration-150 hover:bg-[#F1F3EF]"
+              className="mt-4 inline-flex h-9 items-center gap-2 self-start rounded-[18px] border border-white/80 bg-white/70 px-3 text-[12.5px] font-medium text-[#111114] transition-colors duration-150 hover:bg-white/90"
             >
               <ArrowCounterClockwise size={14} weight="bold" aria-hidden="true" />
               Reset heat
@@ -2464,7 +2463,7 @@ export function HealthStatusCard({
 }) {
   let title: string;
   let description: string;
-  let tone = "text-[#1A1D1A]";
+  let tone = "text-[#0E0E11]";
 
   if (health.status === "calibrating") {
     title = "Calibrating";
@@ -2487,7 +2486,7 @@ export function HealthStatusCard({
 
   return (
     <section aria-label="Camera health status" className={`${CARD} flex flex-col`}>
-      <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+      <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
         Camera health
       </h2>
 
@@ -2497,12 +2496,12 @@ export function HealthStatusCard({
         {title}
       </p>
 
-      <p className="mt-2.5 max-w-[31ch] text-[13px] leading-[1.55] text-[#6B726B]">
+      <p className="mt-2.5 max-w-[31ch] text-[13px] leading-[1.55] text-[#62626a]">
         {description}
       </p>
 
       {health.hasBaseline ? (
-        <p className="mt-3 text-[12px] leading-relaxed text-[#858C85]">
+        <p className="mt-3 text-[12px] leading-relaxed text-[#8a8a93]">
           Score {Math.max(0, Math.min(100, 100 - health.difference))} / 100
         </p>
       ) : null}
@@ -2510,7 +2509,7 @@ export function HealthStatusCard({
       <button
         type="button"
         onClick={onReset}
-        className="mt-4 inline-flex h-9 items-center gap-2 self-start rounded-[8px] border border-[#DDE2DC] bg-white px-3 text-[12.5px] font-medium text-[#2A2F2A] transition-colors duration-150 hover:bg-[#F1F3EF]"
+        className="mt-4 inline-flex h-9 items-center gap-2 self-start rounded-[18px] border border-white/80 bg-white/70 px-3 text-[12.5px] font-medium text-[#111114] transition-colors duration-150 hover:bg-white/90"
       >
         <ArrowCounterClockwise size={14} weight="bold" aria-hidden="true" />
         Reset baseline
@@ -2628,11 +2627,11 @@ export function ModelEngineCard({
 
   return (
     <section aria-label="Processing" className={CARD}>
-      <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+      <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
         Processing
       </h2>
 
-      <ul className="mt-2.5 divide-y divide-[#EEF1ED] text-[14px] text-[#2B302B]">
+      <ul className="mt-2.5 divide-y divide-white/50 text-[14px] text-[#1D1D21]">
         {rows.map((row) => (
           <li key={row} className="py-3.5 tabular-nums">
             {row}

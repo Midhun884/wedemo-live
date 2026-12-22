@@ -11,15 +11,15 @@
 
 :root {
   color-scheme: light;
-  --page: #f3f5f2;
-  --rail: #f7f8f6;
-  --card: #ffffff;
-  --line: #e3e7e1;
-  --text: #1c1f1c;
-  --secondary: #6b726b;
-  --muted: #8a918a;
-  --green: #67c23a;
-  --green-dark: #3f8f1f;
+  --page: #dcdce0;
+  --rail: rgba(255, 255, 255, 0.62);
+  --card: rgba(255, 255, 255, 0.62);
+  --line: rgba(255, 255, 255, 0.75);
+  --text: #0e0e11;
+  --secondary: #62626a;
+  --muted: #8a8a93;
+  --green: #58c26a;
+  --green-dark: #27803a;
   --amber: #f3b63f;
 }
 
@@ -29,15 +29,21 @@
 
 html {
   height: 100%;
-  background: var(--page);
+  background: #dcdce0;
 }
 
 body {
   height: 100%;
   margin: 0;
-  background: var(--page);
   color: var(--text);
   font-family: var(--font-sans);
+  background-color: #dcdce0;
+  background-image:
+    radial-gradient(1100px 720px at 10% -12%, rgba(255, 255, 255, 0.95), transparent 60%),
+    radial-gradient(900px 700px at 90% -4%, rgba(255, 255, 255, 0.7), transparent 56%),
+    radial-gradient(1050px 900px at 80% 112%, rgba(178, 181, 193, 0.55), transparent 62%),
+    linear-gradient(135deg, #ebebee 0%, #d9d9df 48%, #cbcbd3 100%);
+  background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -50,12 +56,12 @@ a {
 }
 
 ::selection {
-  background: #dcf1d0;
-  color: #1c1f1c;
+  background: #121216;
+  color: #ffffff;
 }
 
 :focus-visible {
-  outline: 2px solid #4f9d2b;
+  outline: 2px solid #15151a;
   outline-offset: 2px;
 }
 
@@ -63,7 +69,199 @@ canvas {
   display: block;
 }
 
-/* Sidebar shell: an overlay drawer below 1024px, a static 240px rail above it.
+/* ------------------------------------------------------------------ */
+/* Glass design system                                                 */
+/* ------------------------------------------------------------------ */
+
+/* Ambient glass blobs behind the floating app shell. */
+.glass-backdrop {
+  position: relative;
+  isolation: isolate;
+}
+
+.glass-backdrop::before,
+.glass-backdrop::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: 9999px;
+  filter: blur(46px);
+  opacity: 0.85;
+}
+
+.glass-backdrop::before {
+  width: 460px;
+  height: 460px;
+  left: -150px;
+  top: -170px;
+  background: radial-gradient(
+    circle at 36% 36%,
+    rgba(255, 255, 255, 0.98),
+    rgba(255, 255, 255, 0.2) 58%,
+    transparent 72%
+  );
+}
+
+.glass-backdrop::after {
+  width: 560px;
+  height: 560px;
+  right: -180px;
+  bottom: -240px;
+  background: radial-gradient(
+    circle at 58% 42%,
+    rgba(255, 255, 255, 0.82),
+    rgba(255, 255, 255, 0.1) 56%,
+    transparent 72%
+  );
+}
+
+/* The large rounded glass window that holds the dashboard on desktop. On
+   smaller screens the dashboard sits directly on the gradient background. */
+.glass-shell {
+  position: relative;
+}
+
+@media (min-width: 1024px) {
+  .glass-shell {
+    border-radius: 36px;
+    border: 1px solid rgba(255, 255, 255, 0.6);
+    background-color: rgba(255, 255, 255, 0.2);
+    background-image: linear-gradient(
+      140deg,
+      rgba(255, 255, 255, 0.46),
+      rgba(255, 255, 255, 0.16)
+    );
+    box-shadow:
+      0 44px 96px -44px rgba(18, 18, 34, 0.5),
+      inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    -webkit-backdrop-filter: blur(26px) saturate(140%);
+    backdrop-filter: blur(26px) saturate(140%);
+  }
+}
+
+/* Frosted white card. */
+.glass-card {
+  position: relative;
+  background-color: rgba(255, 255, 255, 0.62);
+  background-image: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.74),
+    rgba(255, 255, 255, 0.34)
+  );
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow:
+    0 26px 54px -30px rgba(16, 16, 32, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+}
+
+/* Floating frosted sidebar rail. */
+.glass-rail {
+  background-color: rgba(255, 255, 255, 0.68);
+  background-image: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.88),
+    rgba(255, 255, 255, 0.42)
+  );
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  box-shadow:
+    0 32px 64px -34px rgba(16, 16, 32, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  backdrop-filter: blur(24px) saturate(140%);
+}
+
+/* Small frosted chips, inputs and popovers. */
+.glass-chip {
+  background-color: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  box-shadow: 0 12px 26px -18px rgba(16, 16, 32, 0.4);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+}
+
+/* Dark glass tile: wrap a card in .glass-dark-scope to flip it to black. */
+.glass-dark-scope > section {
+  background-color: #0b0b0e !important;
+  background-image:
+    radial-gradient(
+      120% 95% at 88% 112%,
+      rgba(255, 255, 255, 0.24),
+      rgba(255, 255, 255, 0.05) 42%,
+      transparent 68%
+    ),
+    radial-gradient(
+      70% 60% at 0% 0%,
+      rgba(255, 255, 255, 0.1),
+      transparent 60%
+    ) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  box-shadow:
+    0 32px 64px -28px rgba(0, 0, 0, 0.62),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+  color: #ffffff !important;
+}
+
+.glass-dark-scope > section h2 {
+  color: #ffffff !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.01em;
+}
+
+.glass-dark-scope > section p {
+  color: rgba(255, 255, 255, 0.68) !important;
+}
+
+.glass-dark-scope > section p[class*="glass-stat"] {
+  color: #ffffff !important;
+}
+
+.glass-dark-scope > section p[class*="text-[#B42318]"],
+.glass-dark-scope > section p[class*="text-[#A1281D]"] {
+  color: #ffb3b3 !important;
+}
+
+.glass-dark-scope > section p span {
+  color: rgba(255, 255, 255, 0.55) !important;
+}
+
+.glass-dark-scope > section [class*="bg-[#E9ECE7]"] {
+  background-color: rgba(255, 255, 255, 0.16) !important;
+}
+
+/* Pills everywhere inside the glass UI: buttons, chips, number inputs and
+   segmented controls become fully rounded like the reference design. */
+.glass-ui button {
+  border-radius: 9999px;
+}
+
+.glass-ui button.glass-round-none {
+  border-radius: 0 !important;
+}
+
+.glass-ui input[type="number"],
+.glass-ui input[type="search"],
+.glass-ui input[type="text"] {
+  border-radius: 9999px;
+}
+
+.glass-ui label:has(> input[type="file"]) {
+  border-radius: 9999px;
+}
+
+.glass-ui [role="group"] {
+  border-radius: 9999px;
+}
+
+/* Thin, light-weight display numbers inside stat cards. */
+.glass-ui .glass-stat {
+  font-weight: 300;
+  letter-spacing: -0.035em;
+}
+
+/* Sidebar shell: an overlay drawer below 1024px, a floating rail above it.
    Visibility is driven by data attributes so mobile and desktop states never
    fight each other through utility order. */
 .app-sidebar {
@@ -78,8 +276,7 @@ canvas {
   .app-sidebar {
     display: flex;
     position: static;
-    height: auto;
-    box-shadow: none;
+    height: 100%;
   }
 
   .app-sidebar[data-collapsed="true"] {
@@ -91,7 +288,7 @@ canvas {
 .demo-sidebar-scroll,
 .demo-main-scroll {
   scrollbar-width: thin;
-  scrollbar-color: rgba(28, 31, 28, 0.16) transparent;
+  scrollbar-color: rgba(16, 16, 28, 0.2) transparent;
 }
 
 .demo-sidebar-scroll::-webkit-scrollbar,
@@ -102,7 +299,7 @@ canvas {
 .demo-sidebar-scroll::-webkit-scrollbar-thumb,
 .demo-main-scroll::-webkit-scrollbar-thumb {
   border-radius: 999px;
-  background: rgba(28, 31, 28, 0.14);
+  background: rgba(16, 16, 28, 0.18);
 }
 
 @media (prefers-reduced-motion: reduce) {
