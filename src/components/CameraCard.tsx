@@ -771,11 +771,19 @@ export function CameraCard({
               ? resultsReady
                 ? `${roiModel === "face" ? "Face" : "Object"} ROI detection running`
                 : ""
-              : liveReady
-                ? "Live Feed running"
-                : resultsReady && activeKind
-                  ? `${modeMetaFor(activeKind, activeMode).title} running`
-                  : ""}
+              : activeFeature === "waiting"
+                ? resultsReady
+                  ? "Person Waiting running"
+                  : ""
+                : activeFeature === "headcount"
+                  ? resultsReady
+                    ? "Head Count running"
+                    : ""
+                  : liveReady
+                    ? "Live Feed running"
+                    : resultsReady && activeKind
+                      ? `${modeMetaFor(activeKind, activeMode).title} running`
+                      : ""}
       </span>
     </section>
   );

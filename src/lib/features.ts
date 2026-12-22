@@ -5,8 +5,10 @@ export type FeatureId =
   | "roi"
   | "health"
   | "heatmap"
-  | "seat";
-export type ModelId = "object" | "face";
+  | "seat"
+  | "waiting"
+  | "headcount";
+export type ModelId = "object" | "face" | "head";
 export type DetectionKind = "object" | "face";
 export type RoiModel = "object" | "face";
 
@@ -55,6 +57,16 @@ export const FEATURES: readonly FeatureMeta[] = [
     id: "seat",
     name: "Seat Occupancy",
     detectionLabel: "Seat Occupancy",
+  },
+  {
+    id: "waiting",
+    name: "Person Waiting",
+    detectionLabel: "Person Waiting",
+  },
+  {
+    id: "headcount",
+    name: "Head Count",
+    detectionLabel: "Head Count",
   },
 ] as const;
 
@@ -194,13 +206,11 @@ export interface PlannedFeature {
 
 /** Capabilities shown in the rail for the next phases. They stay disabled for now. */
 export const PLANNED_FEATURES: readonly PlannedFeature[] = [
-  { name: "Person Waiting", icon: "timer" },
   { name: "Loitering", icon: "walk" },
   { name: "Multiple Person", icon: "usersThree" },
   { name: "Intrusion", icon: "shield" },
   { name: "Missing Object", icon: "package" },
   { name: "Visitor Count", icon: "visitors" },
-  { name: "Head Count", icon: "usersFour" },
   { name: "Staff Missing from Designated Area", icon: "userMinus" },
   { name: "Attendance", icon: "calendar" },
   { name: "DeepSORT Tracking", icon: "path" },
@@ -212,13 +222,21 @@ export function getFeature(id: FeatureId): FeatureMeta {
   return FEATURES.find((feature) => feature.id === id) ?? FEATURES[0];
 }
 
+export function modelIdForFeature(
+  id: FeatureId,
+  roiModel: RoiModel = "object",
+): ModelId {
+  if (id === "waiting" || id === "headcount") return "head";
+  if (id === "face") return "face";
+  if (id === "roi") return roiModel === "face" ? "face" : "object";
+  return "object";
+}
+
 export function modelForFeature(
   id: FeatureId,
   roiModel: RoiModel = "object",
 ): ModelId {
-  if (id === "face") return "face";
-  if (id === "roi") return roiModel === "face" ? "face" : "object";
-  return "object";
+  return modelIdForFeature(id, roiModel);
 }
 
 export function kindForFeature(

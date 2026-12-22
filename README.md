@@ -111,13 +111,37 @@ How it works:
 
 The **Seats** card lists every marked seat as `Empty · 0:05`, `Occupied · 0:12` or `Alert · empty 0:10` and has a remove button for each one. **Clear** above the feed removes all seats. Seat countdowns reset when the rule, the seconds value, the section, pause/resume, or the seats change.
 
+### Person Waiting and Head Count
+
+Both sections detect **heads** with the `tinylens/head-detector-small` int8 ONNX model (D-FINE nano, Apache-2.0), run locally with ONNX Runtime Web:
+
+- The ONNX Runtime script and WASM files come from jsDelivr (`onnxruntime-web@1.31.1`), the model weights from Hugging Face (`tinylens/head-detector-small/onnx/model_quantized.onnx`).
+- Each camera frame is squashed to 640×640 RGB and passed through the model. Boxes scoring 0.4 or higher are kept (up to 24), mapped back to video pixels and given to the same motion tracker for stable IDs.
+- Heads are tracked even when bodies are hidden, so each detected head gets its own ID and label (`Head · ID 01`).
+
+**Person Waiting**
+
+- A live counter chip sits above every head (`0:07`, `1:05`, …), directly above its `Head · ID 01` label.
+- The **People waiting** card in the right column lists every tracked head with a snapshot, `Head · ID 01`, the live counter and plain-language text such as `Waiting for 1 minute 5 seconds`.
+- Snapshots are captured from the live frame when a head first appears (upper-body crop, mirrored to match the feed).
+- A timer keeps running through brief detection dropouts (0.9 s) and pauses while the feed is paused; it restarts when the track leaves and a new one starts.
+- Cards: **Waiting now** (count and longest wait), **Longest wait** (mm:ss), **Active mode** and **Processing** rows for head detection, latency, wait timers and snapshots.
+- Events: `Head tracked · ID 01`, `Waiting ended · ID 01 after 0:42`.
+
+**Head Count**
+
+- Draws a green box and `Head · ID 01` label on every detected head, with the same live timer chip above each head.
+- The **Heads in frame** card in the right column shows every detected head as a photo with its ID, time in frame (`In frame for 42 seconds`) and counter.
+- Cards: **Head count** (total detected), **Heads in frame**, **Active mode** and **Processing** rows for head detection, IDs, timers and snapshots.
+- Events: `Head tracked · ID 01`, `Head left · ID 01 after 0:42`.
+
 ### Dashboard cards
 
 - **Live detections / Live stream / Camera health / Live heat map** — count and breakdown for detection sections, a stream summary for Live Feed, the current Normal / Covered / Moved state for Camera Health, or the number of people feeding the heat map.
 - **Recent events** — a live log of detections, tracked IDs, face registration/recognition, ROI changes, heat resets, cover/movement alerts, feature switches, mode changes, and pause/resume actions.
-- **Stream quality / Health score / People count / Face count / People in frame / Seat occupancy / Time rule** — adapts to the active section. For Live Feed it shows the real camera resolution (for example `720p`); for Camera Health it shows a 0–100 health score; for Heat Map it counts people feeding the overlay; for Seat Occupancy it shows occupied / total seats and the seconds rule.
+- **Stream quality / Health score / People count / Face count / People in frame / Seat occupancy / Time rule / Waiting now / Longest wait / Head count / Heads in frame** — adapts to the active section. For Live Feed it shows the real camera resolution (for example `720p`); for Camera Health it shows a 0–100 health score; for Heat Map it counts people feeding the overlay; for Seat Occupancy it shows occupied / total seats and the seconds rule; for Person Waiting it shows the current wait count and longest wait; for Head Count it shows the head count and time in frame.
 - **Active mode / Camera health** — describes the selected feed mode in plain language, or the camera-health state with a Reset baseline action. Heat Map also shows the ramp legend and a Reset heat action. Seat Occupancy describes the active seat rule.
-- **Classes** (Object Detection), **Regions** (ROI Detection), **People** (Face Detection) and **Seats** (Seat Occupancy) — contextual cards in the right column under Recent events.
+- **Classes** (Object Detection), **Regions** (ROI Detection), **People** (Face Detection), **Seats** (Seat Occupancy), **People waiting** (Person Waiting) and **Heads in frame** (Head Count) — contextual cards in the right column under Recent events.
 - **Processing** — local processing summary, measured latency, stable ID tracking row for object sections, and heuristic analysis row for Camera Health.
 - **Local processing** — Pause / Resume feed, local frame rate, and Collapse sidebar.
 
@@ -132,7 +156,7 @@ The **Seats** card lists every marked seat as `Empty · 0:05`, `Occupied · 0:12
 
 The left rail lists the remaining capabilities under **Later**. They are visibly disabled and are not wired to detection yet:
 
-Person Waiting, Loitering, Multiple Person, Intrusion, Missing Object, Visitor Count, Heat Maps, Head Count, Staff Missing from Designated Area, Attendance, DeepSORT Tracking, Blacklist, Helmet & Mask.
+Loitering, Multiple Person, Intrusion, Missing Object, Visitor Count, Heat Maps, Staff Missing from Designated Area, Attendance, DeepSORT Tracking, Blacklist, Helmet & Mask.
 
 ## Privacy
 
@@ -141,6 +165,7 @@ All inference runs in the browser through WebAssembly/WebGL. Video frames never 
 - The MediaPipe JavaScript runtime is bundled with the app.
 - The WASM runtime is fetched from jsDelivr: `@mediapipe/tasks-vision@1.5.0`.
 - Detection files are fetched from Google Cloud Storage.
+- Head detection loads ONNX Runtime Web from jsDelivr (`onnxruntime-web@1.31.1`) and the quantized head-detector model from Hugging Face (`tinylens/head-detector-small`).
 
 Because those files come from a CDN, the first detection load needs an internet connection. If that request fails, the camera overlay shows a retry action. Live Feed and Camera Health do not require those files once the page itself has loaded.
 
@@ -205,9 +230,11 @@ src/
   hooks/
     useVisionDemo.ts     camera, detection, classes, modes, ROI, seat occupancy, tracking, face registration/recognition, health, heat
   lib/
-    detection.ts         canvas overlays, count boxes, blur / pixelate / empty, ROI, seat zones, seated-person dwell counters, named face labels
+    detection.ts         canvas overlays, count boxes, blur / pixelate / empty, ROI, seat zones, person timer chips, named face labels
     tracker.ts           motion tracker (two-stage association, Hungarian assignment, miss buffer)
     faceSignature.ts     upright 64x64 face crop, luminance + colour descriptor and cosine similarity
+    headDetector.ts      ONNX Runtime Web + tinylens head detector (640x640 input, 300 queries, score filter)
+    waiting.ts           wait clock and language formatting, person/head snapshot capture
     health.ts            edge count, brightness, scene delta and cover/move heuristics
     heatmap.ts           96x64 person-centroid heat grid, dwell accumulation, cooling and thermal overlay
     seat.ts              seat rule types and seconds formatting

@@ -35,6 +35,7 @@ import {
   FEATURES,
   PLANNED_FEATURES,
   kindForFeature,
+  modelIdForFeature,
   type FeatureId,
   type ModelId,
   type PlannedIcon,
@@ -64,6 +65,8 @@ const FEATURE_ICONS: Record<FeatureId, typeof VideoCamera> = {
   health: Webcam,
   heatmap: Waveform,
   seat: Armchair,
+  waiting: Timer,
+  headcount: UsersFour,
 };
 
 const PLANNED_ICONS: Record<PlannedIcon, typeof Timer> = {
@@ -114,7 +117,7 @@ export function AppSidebar({
 
   const activeKind = kindForFeature(activeFeature, roiModel);
   const activeModelStatus =
-    modelStatus[activeKind === "face" ? "face" : "object"];
+    modelStatus[modelIdForFeature(activeFeature, roiModel)];
   const isHealth = activeFeature === "health";
   const needsModel = activeKind !== null;
   const statsCurrent =
@@ -188,7 +191,8 @@ export function AppSidebar({
               const Icon = FEATURE_ICONS[feature.id];
               const featureKind = kindForFeature(feature.id, roiModel);
               const loading = featureKind
-                ? modelStatus[featureKind] === "loading"
+                ? modelStatus[modelIdForFeature(feature.id, roiModel)] ===
+                  "loading"
                 : false;
               const showHealthAlert = feature.id === "health" && healthAlert;
               const showSeatAlert = feature.id === "seat" && seatAlert;

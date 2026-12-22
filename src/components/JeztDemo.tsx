@@ -18,6 +18,7 @@ import {
 } from "@/hooks/useVisionDemo";
 import {
   kindForFeature,
+  modelIdForFeature,
   type ActiveMode,
   type FeatureId,
 } from "@/lib/features";
@@ -34,6 +35,7 @@ import {
   RecentEventsCard,
   RegionsCard,
   SeatsCard,
+  WaitingCard,
 } from "./InsightCards";
 
 type Popover = "notifications" | "settings" | null;
@@ -88,6 +90,7 @@ export function JeztDemo() {
     updateSeatDraft,
     endSeatDraft,
     cancelSeatDraft,
+    waiters,
     stageRef,
     videoRef,
     canvasRef,
@@ -114,13 +117,15 @@ export function JeztDemo() {
         ? faceMode
         : activeFeature === "roi" ||
             activeFeature === "heatmap" ||
-            activeFeature === "seat"
+            activeFeature === "seat" ||
+            activeFeature === "waiting" ||
+            activeFeature === "headcount"
           ? "detect"
           : "pass";
   const activeModelStatus: ModelStatus =
     activeKind === null
       ? "ready"
-      : modelStatus[activeKind === "face" ? "face" : "object"];
+      : modelStatus[modelIdForFeature(activeFeature, roiModel)];
 
   const seatAlerts = seatStatuses.filter((seat) => seat.alert);
   const seatAlertText =
@@ -521,6 +526,7 @@ export function JeztDemo() {
                   health={health}
                   seatsCount={seats.length}
                   seatStatuses={seatStatuses}
+                  waiters={waiters}
                 />
                 <RecentEventsCard events={events} />
                 {activeFeature === "object" ? (
@@ -570,6 +576,19 @@ export function JeztDemo() {
                     />
                   </div>
                 ) : null}
+                {activeFeature === "waiting" ||
+                activeFeature === "headcount" ? (
+                  <div className="sm:col-span-2 xl:col-span-1">
+                    <WaitingCard
+                      waiters={waiters}
+                      cameraMode={cameraMode}
+                      paused={paused}
+                      variant={
+                        activeFeature === "headcount" ? "count" : "waiting"
+                      }
+                    />
+                  </div>
+                ) : null}
               </div>
             </div>
 
@@ -586,6 +605,7 @@ export function JeztDemo() {
                 health={health}
                 seatMode={seatMode}
                 seatSeconds={seatSeconds}
+                waiters={waiters}
               />
               {activeFeature === "health" ? (
                 <HealthStatusCard health={health} onReset={resetHealthBaseline} />

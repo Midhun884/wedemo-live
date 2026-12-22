@@ -17,6 +17,7 @@ import {
   type RoiRect,
   type SceneSnapshot,
   type SeatOverlay,
+  type WaitOverlay,
 } from "@/lib/detection";
 import {
   captureFaceSignature,
@@ -49,12 +50,14 @@ import {
   decayHeat,
   paintHeatmapOverlay,
 } from "@/lib/heatmap";
+import { createHeadSession, type HeadSession } from "@/lib/headDetector";
 import { formatSeconds, type SeatRuleMode } from "@/lib/seat";
 import {
   BotSortTracker,
   formatTrackId,
   type TrackedDetection,
 } from "@/lib/tracker";
+import { capturePersonThumbnail, formatWaitClock } from "@/lib/waiting";
 
 const MP_VERSION = "1.5.0";
 const MP_WASM_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}/wasm`;
@@ -75,6 +78,8 @@ const MIN_SEAT_SECONDS = 1;
 const MAX_SEAT_SECONDS = 600;
 /** Brief detection dropouts keep the same person seated and keep their timer. */
 const SEAT_OCCUPANT_GRACE_SECONDS = 0.8;
+/** Brief detection dropouts keep a person's wait timer running. */
+const WAIT_GRACE_MS = 900;
 
 const HEALTH_INTERVAL_MS = 250;
 const HEALTH_ALERT_SUSTAIN = 3;
@@ -162,6 +167,31 @@ function emptySeatRuntime(): SeatRuntime {
     alertFired: false,
     alertMessage: null,
   };
+}
+
+export interface WaiterInfo {
+  trackId: number;
+  elapsed: number;
+  snapshot: string | null;
+}
+
+interface WaitRuntime {
+  trackId: number;
+  elapsed: number;
+  lastSeenMs: number;
+  snapshot: string | null;
+}
+
+interface HeadResult {
+  seq: number;
+  feature: FeatureId;
+  detections: Detection[];
+  latency: number;
+}
+
+/** Features whose detections come from the ONNX head detector. */
+function usesHeadDetector(feature: FeatureId): boolean {
+  return feature === "waiting" || feature === "headcount";
 }
 
 export type HealthStatus = "calibrating" | HealthRawStatus;
@@ -327,6 +357,8 @@ export interface VisionDemoController {
   endSeatDraft: () => void;
   cancelSeatDraft: () => void;
 
+  waiters: WaiterInfo[];
+
   stageRef: React.RefObject<HTMLDivElement | null>;
   videoRef: React.RefObject<HTMLVideoElement | null>;
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
@@ -372,6 +404,8 @@ export function useVisionDemo(): VisionDemoController {
   const [seatStatuses, setSeatStatuses] = useState<SeatStatus[]>([]);
   const [seatDrawing, setSeatDrawingState] = useState(true);
 
+  const [waiters, setWaiters] = useState<WaiterInfo[]>([]);
+
   const [cameraMode, setCameraMode] = useState<CameraMode>("requesting");
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [cameraWaitingLong, setCameraWaitingLong] = useState(false);
@@ -380,6 +414,7 @@ export function useVisionDemo(): VisionDemoController {
   const [modelStatus, setModelStatus] = useState<Record<ModelId, ModelStatus>>({
     object: "loading",
     face: "loading",
+    head: "loading",
   });
   const [modelAttempt, setModelAttempt] = useState(0);
   const [stats, setStats] = useState<DemoStats>(EMPTY_STATS);
@@ -438,6 +473,14 @@ export function useVisionDemo(): VisionDemoController {
   const nextSeatIdRef = useRef(1);
   const seatRuntimeRef = useRef<Map<number, SeatRuntime>>(new Map());
   const seatTimeRef = useRef(0);
+
+  const waitRuntimeRef = useRef<Map<number, WaitRuntime>>(new Map());
+  const waitTimeRef = useRef(0);
+
+  const headSessionRef = useRef<HeadSession | null>(null);
+  const headResultRef = useRef<HeadResult | null>(null);
+  const headSeqRef = useRef(0);
+  const headEpochRef = useRef(0);
 
   const streamRef = useRef<MediaStream | null>(null);
   const cameraAttemptRef = useRef(0);
@@ -509,6 +552,24 @@ export function useVisionDemo(): VisionDemoController {
     publishSeatStatuses();
   }, [publishSeatStatuses]);
 
+  const publishWaiters = useCallback(() => {
+    setWaiters(
+      [...waitRuntimeRef.current.values()]
+        .sort((a, b) => a.trackId - b.trackId)
+        .map((runtime) => ({
+          trackId: runtime.trackId,
+          elapsed: runtime.elapsed,
+          snapshot: runtime.snapshot,
+        })),
+    );
+  }, []);
+
+  const resetWaiting = useCallback(() => {
+    waitRuntimeRef.current.clear();
+    waitTimeRef.current = 0;
+    setWaiters([]);
+  }, []);
+
   const resetVisualState = useCallback(() => {
     eventCooldownRef.current.clear();
     statsFeatureRef.current = null;
@@ -519,9 +580,12 @@ export function useVisionDemo(): VisionDemoController {
     heatGridRef.current.fill(0);
     heatTimeRef.current = 0;
     resetSeatRuntime();
+    resetWaiting();
+    headResultRef.current = null;
+    headEpochRef.current += 1;
     paintRef.current();
     setStats(EMPTY_STATS);
-  }, [clearFaceTracking, resetSeatRuntime]);
+  }, [clearFaceTracking, resetSeatRuntime, resetWaiting]);
 
   const stopStream = useCallback(() => {
     const stream = streamRef.current;
@@ -551,9 +615,12 @@ export function useVisionDemo(): VisionDemoController {
     heatGridRef.current.fill(0);
     heatTimeRef.current = 0;
     resetSeatRuntime();
+    resetWaiting();
+    headResultRef.current = null;
+    headEpochRef.current += 1;
     paintRef.current();
     setStats(EMPTY_STATS);
-  }, [clearFaceTracking, resetSeatRuntime]);
+  }, [clearFaceTracking, resetSeatRuntime, resetWaiting]);
 
   const enableCamera = useCallback(() => {
     const attempt = ++cameraAttemptRef.current;
@@ -670,6 +737,7 @@ export function useVisionDemo(): VisionDemoController {
         objectTrackerRef.current?.reset();
         clearFaceTracking();
         resetSeatRuntime();
+        resetWaiting();
         void video.play().catch(() => undefined);
       }
     }
@@ -677,7 +745,7 @@ export function useVisionDemo(): VisionDemoController {
     pushEvents([
       { tone: next ? "amber" : "green", text: next ? "Feed paused" : "Feed resumed" },
     ]);
-  }, [clearFaceTracking, pushEvents, resetSeatRuntime]);
+  }, [clearFaceTracking, pushEvents, resetSeatRuntime, resetWaiting]);
 
   const setMirrorCamera = useCallback((value: boolean) => {
     mirrorCameraRef.current = value;
@@ -736,9 +804,13 @@ export function useVisionDemo(): VisionDemoController {
                 ? "Heat Map enabled"
                 : feature === "seat"
                   ? "Seat Occupancy enabled"
-                  : feature === "face"
-                    ? "Face Detection enabled"
-                    : "Object Detection enabled";
+                  : feature === "waiting"
+                    ? "Person Waiting enabled"
+                    : feature === "headcount"
+                      ? "Head Count enabled"
+                      : feature === "face"
+                      ? "Face Detection enabled"
+                      : "Object Detection enabled";
       pushEvents([{ tone: "amber", text }]);
     },
     [pushEvents, resetVisualState],
@@ -1301,7 +1373,7 @@ export function useVisionDemo(): VisionDemoController {
   }, []);
 
   const retryModels = useCallback(() => {
-    setModelStatus({ object: "loading", face: "loading" });
+    setModelStatus({ object: "loading", face: "loading", head: "loading" });
     setStats(EMPTY_STATS);
     statsFeatureRef.current = null;
     pushEvents([{ tone: "amber", text: "Reloading detection" }]);
@@ -1319,25 +1391,52 @@ export function useVisionDemo(): VisionDemoController {
   }, [clearPromptTimer, enableCamera, stopStream]);
 
   // Shared on-device models: the JavaScript runtime is bundled, while the WASM
-  // runtime and model weights are loaded from public CDNs.
+  // runtime and model weights are loaded from public CDNs. The head detector
+  // (ONNX Runtime Web + tinylens/head-detector-small) loads in parallel with
+  // the MediaPipe object and face detectors.
   useEffect(() => {
     let cancelled = false;
     const created: Array<{ close: () => void }> = [];
 
+    async function bootHead(): Promise<boolean> {
+      try {
+        const session = await createHeadSession();
+        if (cancelled) return false;
+        headSessionRef.current = session;
+        setModelStatus((current) => ({ ...current, head: "ready" }));
+        return true;
+      } catch (error) {
+        console.error("Failed to load the head detection model.", error);
+        if (!cancelled) {
+          setModelStatus((current) => ({ ...current, head: "error" }));
+        }
+        return false;
+      }
+    }
+
     async function bootModels() {
+      const headPromise = bootHead();
+      let loadedAny = false;
       let vision;
       try {
         vision = await FilesetResolver.forVisionTasks(MP_WASM_URL);
       } catch (error) {
         console.error("Failed to initialise MediaPipe Vision.", error);
         if (!cancelled) {
-          setModelStatus({ object: "error", face: "error" });
+          setModelStatus((current) => ({
+            ...current,
+            object: "error",
+            face: "error",
+          }));
+        }
+        const headOk = await headPromise;
+        if (headOk && !cancelled) {
+          pushEvents([{ tone: "green", text: "Detection ready" }]);
         }
         return;
       }
 
       if (cancelled) return;
-      let loadedAny = false;
 
       try {
         const objectDetector = await createWithFallback((delegate) =>
@@ -1398,7 +1497,8 @@ export function useVisionDemo(): VisionDemoController {
         }
       }
 
-      if (loadedAny && !cancelled) {
+      const headOk = await headPromise;
+      if ((loadedAny || headOk) && !cancelled) {
         pushEvents([{ tone: "green", text: "Detection ready" }]);
       }
     }
@@ -1416,8 +1516,69 @@ export function useVisionDemo(): VisionDemoController {
       }
       objectDetectorRef.current = null;
       faceDetectorRef.current = null;
+      headSessionRef.current = null;
     };
   }, [modelAttempt, pushEvents]);
+
+  // Head detection loop: runs the ONNX head model whenever Person Waiting or
+  // Head Count is active and stores the latest result for the render loop.
+  useEffect(() => {
+    if (modelStatus.head !== "ready") return;
+    let cancelled = false;
+    let timer: number | null = null;
+    let lastErrorLogAt = 0;
+
+    const schedule = (delay: number) => {
+      if (cancelled) return;
+      timer = window.setTimeout(() => {
+        void step();
+      }, delay);
+    };
+
+    const step = async () => {
+      if (cancelled) return;
+      const feature = activeFeatureRef.current;
+      const session = headSessionRef.current;
+      const video = videoRef.current;
+      const wants =
+        session !== null &&
+        usesHeadDetector(feature) &&
+        cameraModeRef.current === "live" &&
+        !pausedRef.current;
+
+      if (!wants || !session || !video || video.readyState < 2 || video.videoWidth === 0) {
+        schedule(120);
+        return;
+      }
+
+      const epoch = headEpochRef.current;
+      const startedAt = performance.now();
+      try {
+        const detections = await session.detect(video);
+        if (!cancelled && epoch === headEpochRef.current) {
+          headSeqRef.current += 1;
+          headResultRef.current = {
+            seq: headSeqRef.current,
+            feature,
+            detections,
+            latency: performance.now() - startedAt,
+          };
+        }
+      } catch (error) {
+        if (startedAt - lastErrorLogAt > 4000) {
+          lastErrorLogAt = startedAt;
+          console.error("Head detection failed for a frame.", error);
+        }
+      }
+      schedule(0);
+    };
+
+    schedule(0);
+    return () => {
+      cancelled = true;
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [modelStatus.head]);
 
   // Canvas sizing, crisp DPR rendering and repaint on layout changes.
   useEffect(() => {
@@ -1474,6 +1635,18 @@ export function useVisionDemo(): VisionDemoController {
         };
       }
 
+      let waitOverlay: WaitOverlay | null = null;
+      if (usesHeadDetector(feature)) {
+        const timers: WaitOverlay["timers"] = {};
+        for (const runtime of waitRuntimeRef.current.values()) {
+          timers[runtime.trackId] = {
+            text: formatWaitClock(runtime.elapsed),
+            accent: "green",
+          };
+        }
+        waitOverlay = { timers };
+      }
+
       drawScene(
         context,
         size.width,
@@ -1482,6 +1655,7 @@ export function useVisionDemo(): VisionDemoController {
         videoRef.current,
         roiOverlay,
         seatOverlay,
+        waitOverlay,
       );
 
       if (activeFeatureRef.current === "heatmap") {
@@ -1849,6 +2023,74 @@ export function useVisionDemo(): VisionDemoController {
       if (alertsChanged) publishSeatStatuses();
     };
 
+    const updateWaiting = (
+      tracked: TrackedDetection[],
+      video: HTMLVideoElement,
+      nowMs: number,
+    ) => {
+      const nowSeconds = nowMs / 1000;
+      const previous = waitTimeRef.current;
+      // Head detection runs slower than a video feed, so allow larger steps to
+      // keep the wait clock accurate in real time.
+      const dt =
+        previous > 0
+          ? Math.max(0, Math.min(2, nowSeconds - previous))
+          : 0;
+      waitTimeRef.current = nowSeconds;
+
+      const runtimes = waitRuntimeRef.current;
+      const seen = new Set<number>();
+      const events: Array<{ tone: EventTone; text: string }> = [];
+      let changed = false;
+
+      for (const detection of tracked) {
+        const trackId = detection.trackId;
+        const bbox = detection.boundingBox;
+        if (trackId === undefined || !bbox) continue;
+        seen.add(trackId);
+        let runtime = runtimes.get(trackId);
+        if (!runtime) {
+          // First frame for this track: take its snapshot and start the clock.
+          runtime = {
+            trackId,
+            elapsed: 0,
+            lastSeenMs: nowMs,
+            snapshot: capturePersonThumbnail(
+              video,
+              bbox,
+              mirrorCameraRef.current,
+            ),
+          };
+          runtimes.set(trackId, runtime);
+          changed = true;
+        } else {
+          runtime.lastSeenMs = nowMs;
+        }
+        runtime.elapsed += dt;
+      }
+
+      for (const [trackId, runtime] of [...runtimes.entries()]) {
+        if (seen.has(trackId)) continue;
+        // Brief detection dropouts keep the same timer running.
+        if (nowMs - runtime.lastSeenMs < WAIT_GRACE_MS) continue;
+        runtimes.delete(trackId);
+        changed = true;
+        const leftText =
+          activeFeatureRef.current === "headcount"
+            ? "Head left"
+            : "Waiting ended";
+        events.push({
+          tone: "amber",
+          text: `${leftText} · ID ${formatTrackId(trackId)} after ${formatWaitClock(runtime.elapsed)}`,
+        });
+      }
+
+      if (events.length > 0) pushEvents(events);
+      if (changed) publishWaiters();
+    };
+
+    let lastHeadSeq = -1;
+
     const tick = (now: number) => {
       if (cancelled) return;
       animationFrame = requestAnimationFrame(tick);
@@ -1885,9 +2127,41 @@ export function useVisionDemo(): VisionDemoController {
       if (feature === "object") mode = objectModeRef.current;
       else if (feature === "face") mode = faceModeRef.current;
 
-      const detector =
-        kind === "face" ? faceDetectorRef.current : objectDetectorRef.current;
-      if (!detector) return;
+      let allDetections: Detection[];
+      let latency = 0;
+
+      if (usesHeadDetector(feature)) {
+        // Wait for the next fresh result from the ONNX head detection loop.
+        const result = headResultRef.current;
+        if (
+          !result ||
+          result.feature !== feature ||
+          result.seq === lastHeadSeq
+        ) {
+          return;
+        }
+        lastHeadSeq = result.seq;
+        allDetections = result.detections;
+        latency = result.latency;
+      } else {
+        const detector =
+          kind === "face" ? faceDetectorRef.current : objectDetectorRef.current;
+        if (!detector) return;
+
+        lastTimestamp = Math.max(now, lastTimestamp + 1);
+        const startedAt = performance.now();
+        try {
+          const result = detector.detectForVideo(video, lastTimestamp);
+          allDetections = result.detections;
+        } catch (error) {
+          if (now - lastErrorLogAt > 4000) {
+            lastErrorLogAt = now;
+            console.error("Vision inference failed for a frame.", error);
+          }
+          return;
+        }
+        latency = performance.now() - startedAt;
+      }
 
       if (fpsResetRef.current) {
         fpsResetRef.current = false;
@@ -1897,21 +2171,6 @@ export function useVisionDemo(): VisionDemoController {
       }
 
       lastProcessedAt = now;
-      lastTimestamp = Math.max(now, lastTimestamp + 1);
-
-      const startedAt = performance.now();
-      let allDetections: Detection[];
-      try {
-        const result = detector.detectForVideo(video, lastTimestamp);
-        allDetections = result.detections;
-      } catch (error) {
-        if (now - lastErrorLogAt > 4000) {
-          lastErrorLogAt = now;
-          console.error("Vision inference failed for a frame.", error);
-        }
-        return;
-      }
-      const latency = performance.now() - startedAt;
 
       // Pick the detections this feature/mode should keep.
       let targets: Array<Detection & { trackId?: number }> = [];
@@ -1928,6 +2187,12 @@ export function useVisionDemo(): VisionDemoController {
           (detection) => detection.categories[0]?.categoryName === "person",
         );
         const tracked = getTracker().update(persons, now / 1000);
+        targets = tracked;
+        newTrackEvents = collectNewTrackEvents(tracked);
+      } else if (usesHeadDetector(feature)) {
+        // Person Waiting and Head Count use head detections and give every
+        // head a stable track ID.
+        const tracked = getTracker().update(allDetections, now / 1000);
         targets = tracked;
         newTrackEvents = collectNewTrackEvents(tracked);
       } else if (feature === "roi") {
@@ -2028,6 +2293,18 @@ export function useVisionDemo(): VisionDemoController {
         paintRef.current();
       } else if (feature === "seat") {
         updateSeats(targets as TrackedDetection[], video, now);
+        latestFacesRef.current = [];
+        lastSceneRef.current = {
+          feature: "object",
+          mode: "detect",
+          detections: targets,
+          sourceWidth: video.videoWidth,
+          sourceHeight: video.videoHeight,
+          mirrored: mirrorCameraRef.current,
+        };
+        paintRef.current();
+      } else if (usesHeadDetector(feature)) {
+        updateWaiting(targets as TrackedDetection[], video, now);
         latestFacesRef.current = [];
         lastSceneRef.current = {
           feature: "object",
@@ -2166,6 +2443,7 @@ export function useVisionDemo(): VisionDemoController {
         const nextStats = buildStats(feature, kind, targets, latency, currentFps);
         setStats(nextStats);
         if (feature === "seat") publishSeatStatuses();
+        if (usesHeadDetector(feature)) publishWaiters();
 
         // Event feed for aggregate / face detections. Object Detect and ROI
         // object tracking publish "tracked · ID" events when new tracks appear.
@@ -2211,7 +2489,7 @@ export function useVisionDemo(): VisionDemoController {
       cancelled = true;
       cancelAnimationFrame(animationFrame);
     };
-  }, [publishSeatStatuses, pushEvents]);
+  }, [publishSeatStatuses, publishWaiters, pushEvents]);
 
   return {
     activeFeature,
@@ -2257,6 +2535,7 @@ export function useVisionDemo(): VisionDemoController {
     updateSeatDraft,
     endSeatDraft,
     cancelSeatDraft,
+    waiters,
     health,
     resetHealthBaseline,
     stageRef,

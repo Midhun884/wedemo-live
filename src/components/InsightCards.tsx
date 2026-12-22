@@ -5,6 +5,7 @@ import {
   ArrowCounterClockwise,
   Check,
   ScanSmiley,
+  User,
   X,
 } from "@phosphor-icons/react";
 
@@ -19,9 +20,12 @@ import type {
   RegisteredPerson,
   SeatStatus,
   StreamInfo,
+  WaiterInfo,
 } from "@/hooks/useVisionDemo";
 import { formatSeconds, type SeatRuleMode } from "@/lib/seat";
 import type { RoiRect } from "@/lib/detection";
+import { formatTrackId } from "@/lib/tracker";
+import { formatWaitClock, formatWaitWords } from "@/lib/waiting";
 import {
   CLASS_OPTIONS,
   kindForFeature,
@@ -88,6 +92,7 @@ export function LiveDetectionsCard({
   health,
   seatsCount,
   seatStatuses,
+  waiters,
 }: {
   activeFeature: FeatureId;
   activeMode: ActiveMode;
@@ -100,6 +105,7 @@ export function LiveDetectionsCard({
   health: HealthState;
   seatsCount: number;
   seatStatuses: SeatStatus[];
+  waiters: WaiterInfo[];
 }) {
   if (activeFeature === "live") {
     const ready = isReady(activeFeature, cameraMode, modelStatus, stats);
@@ -115,6 +121,60 @@ export function LiveDetectionsCard({
           {ready
             ? "Raw webcam feed, no detections"
             : waitingLabel(activeFeature, cameraMode, modelStatus)}
+        </p>
+      </section>
+    );
+  }
+
+  if (activeFeature === "waiting") {
+    const ready = isReady(activeFeature, cameraMode, modelStatus, stats);
+    const count = ready ? waiters.length : null;
+    const longest =
+      waiters.length > 0
+        ? Math.max(...waiters.map((waiter) => waiter.elapsed))
+        : 0;
+    const summary = !ready
+      ? waitingLabel(activeFeature, cameraMode, modelStatus)
+      : waiters.length === 0
+        ? "No one is waiting right now"
+        : waiters.length === 1
+          ? `1 person waiting for ${formatWaitWords(longest)}`
+          : `${waiters.length} people waiting · longest ${formatWaitWords(longest)}`;
+
+    return (
+      <section aria-label="Waiting now" className={CARD}>
+        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+          Waiting now
+        </h2>
+        <p className="mt-3.5 text-[36px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
+          {count ?? "—"}
+        </p>
+        <p className="mt-2 text-[13px] leading-[1.45] text-[#6B726B]">
+          {summary}
+        </p>
+      </section>
+    );
+  }
+
+  if (activeFeature === "headcount") {
+    const ready = isReady(activeFeature, cameraMode, modelStatus, stats);
+    const count = ready ? waiters.length : null;
+    const summary = !ready
+      ? waitingLabel(activeFeature, cameraMode, modelStatus)
+      : waiters.length === 0
+        ? "No heads detected"
+        : `${waiters.length} ${waiters.length === 1 ? "head" : "heads"} detected · each has a stable ID`;
+
+    return (
+      <section aria-label="Head count" className={CARD}>
+        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+          Head count
+        </h2>
+        <p className="mt-3.5 text-[36px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
+          {count ?? "—"}
+        </p>
+        <p className="mt-2 text-[13px] leading-[1.45] text-[#6B726B]">
+          {summary}
         </p>
       </section>
     );
@@ -622,6 +682,97 @@ export function SeatsCard({
   );
 }
 
+export function WaitingCard({
+  waiters,
+  cameraMode,
+  paused,
+  variant = "waiting",
+}: {
+  waiters: WaiterInfo[];
+  cameraMode: CameraMode;
+  paused: boolean;
+  variant?: "waiting" | "count";
+}) {
+  const canSee = cameraMode === "live" && !paused;
+  const isCount = variant === "count";
+  const title = isCount ? "Heads in frame" : "People waiting";
+  const rowLabel = (elapsed: number) =>
+    isCount
+      ? `In frame for ${formatWaitWords(elapsed)}`
+      : `Waiting for ${formatWaitWords(elapsed)}`;
+
+  return (
+    <section aria-label={title} className={`${CARD} flex flex-col`}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+          {title}
+        </h2>
+        <span className="whitespace-nowrap text-[11.5px] text-[#858C85]">
+          {waiters.length} in frame
+        </span>
+      </div>
+
+      {waiters.length === 0 ? (
+        <p className="mt-3 text-[13px] leading-[1.55] text-[#6B726B]">
+          {canSee
+            ? isCount
+              ? "No heads detected right now. Each head appears here with a snapshot, track ID and a live timer."
+              : "No one is waiting right now. Each detected head appears here with a snapshot, track ID and live wait timer."
+            : "Start or resume the feed to see the people in frame."}
+        </p>
+      ) : (
+        <ul className="mt-3 flex flex-col gap-2">
+          {waiters.map((waiter) => {
+            const id = formatTrackId(waiter.trackId);
+            return (
+              <li
+                key={waiter.trackId}
+                className="flex items-center gap-2.5 rounded-[10px] border border-[#E3E7E1] bg-[#F8F9F7] p-2"
+              >
+                {waiter.snapshot ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={waiter.snapshot}
+                    alt={`Snapshot of head ID ${id}`}
+                    className="h-12 w-12 shrink-0 rounded-[8px] border border-[#DDE2DC] object-cover"
+                  />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="grid h-12 w-12 shrink-0 place-items-center rounded-[8px] border border-[#DDE2DC] bg-white text-[#858C85]"
+                  >
+                    <User size={20} aria-hidden="true" />
+                  </span>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13px] font-semibold leading-tight tracking-[-0.01em] text-[#1B1F1B]">
+                    Head · ID {id}
+                  </p>
+                  <p className="mt-1 text-[11.5px] leading-[1.35] text-[#6B726B]">
+                    {rowLabel(waiter.elapsed)}
+                  </p>
+                </div>
+                <span
+                  aria-label={`Timer ${formatWaitClock(waiter.elapsed)}`}
+                  className="ml-auto shrink-0 rounded-[6px] bg-[#101210] px-2 py-1 font-mono text-[11.5px] font-semibold leading-none tabular-nums text-[#D9F7C5]"
+                >
+                  {formatWaitClock(waiter.elapsed)}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      <p className="mt-3 text-[12px] leading-relaxed text-[#858C85]">
+        {isCount
+          ? "Each head keeps the same ID and timer while it stays in frame. A new timer starts if a head leaves and comes back."
+          : "A person keeps the same timer while tracked; the counter above each head updates live. The timer starts again if they leave the frame."}
+      </p>
+    </section>
+  );
+}
+
 function RegistrationForm({
   pending,
   onCreate,
@@ -807,6 +958,7 @@ export function FrameCountCard({
   health,
   seatMode,
   seatSeconds,
+  waiters,
 }: {
   activeFeature: FeatureId;
   activeMode: ActiveMode;
@@ -819,8 +971,73 @@ export function FrameCountCard({
   health: HealthState;
   seatMode: SeatRuleMode;
   seatSeconds: number;
+  waiters: WaiterInfo[];
 }) {
   const ready = isReady(activeFeature, cameraMode, modelStatus, stats);
+
+  if (activeFeature === "waiting") {
+    const longest =
+      waiters.length > 0
+        ? waiters.reduce((best, item) =>
+            item.elapsed > best.elapsed ? item : best,
+          )
+        : null;
+
+    return (
+      <section aria-label="Longest wait" className={`${CARD} flex flex-col`}>
+        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+          Longest wait
+        </h2>
+
+        <p className="mt-4 text-[34px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
+          {ready ? (longest ? formatWaitClock(longest.elapsed) : "0:00") : "—"}
+        </p>
+
+        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#6B726B]">
+          {!ready
+            ? waitingLabel(activeFeature, cameraMode, modelStatus)
+            : longest
+              ? `Person · ID ${formatTrackId(longest.trackId)} · waiting for ${formatWaitWords(longest.elapsed)}`
+              : "No one is waiting yet"}
+        </p>
+      </section>
+    );
+  }
+
+  if (activeFeature === "headcount") {
+    const count = ready ? waiters.length : null;
+    const ratio = count && count > 0 ? 1 : 0;
+    return (
+      <section aria-label="Heads in frame" className={`${CARD} flex flex-col`}>
+        <h2 className="text-[15px] font-semibold leading-none tracking-[-0.01em] text-[#1B1F1B]">
+          Heads in frame
+        </h2>
+
+        <p className="mt-4 text-[34px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#1A1D1A]">
+          {count ?? "—"}
+        </p>
+
+        <div
+          className="mt-4 h-2 w-full overflow-hidden rounded-full bg-[#E9ECE7]"
+          role="img"
+          aria-label={`${count ?? 0} heads detected`}
+        >
+          <div
+            className="h-full origin-left rounded-full bg-[#67C23A] transition-transform duration-300 ease-out"
+            style={{ transform: `scaleX(${ratio})` }}
+          />
+        </div>
+
+        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#6B726B]">
+          {!ready
+            ? waitingLabel(activeFeature, cameraMode, modelStatus)
+            : count
+              ? "Each detected head is tracked with a stable ID"
+              : "No heads detected yet"}
+        </p>
+      </section>
+    );
+  }
 
   if (activeFeature === "seat") {
     return (
@@ -1104,6 +1321,14 @@ export function ActiveModeCard({
       seatMode === "empty"
         ? `Alerts when a marked seat has no person inside for ${formatSeconds(seatSeconds ?? 0)} or longer.`
         : `Alerts when the same track ID stays inside a marked seat for ${formatSeconds(seatSeconds ?? 0)} or longer.`;
+  } else if (activeFeature === "waiting") {
+    title = "Person waiting";
+    description =
+      "Detects heads, times each tracked head from the moment it appears, and shows a counter above it plus a snapshot, ID and wait time on the right.";
+  } else if (activeFeature === "headcount") {
+    title = "Head detection & count";
+    description =
+      "Detects every head, gives each one a stable ID and a live timer above it, and lists each head with a snapshot, ID and time in frame on the right.";
   } else if (activeFeature === "heatmap") {
     title = "Person heat map";
     description =
@@ -1266,6 +1491,24 @@ export function ModelEngineCard({
       "On-device detection",
       statusRow,
       "Dwell heat accumulation",
+      "Runs locally in this browser",
+    ];
+  } else if (activeFeature === "waiting") {
+    const statusRow =
+      latency !== null ? `${latency} ms latency` : "Measuring latency…";
+    rows = [
+      "Head detection",
+      statusRow,
+      "Wait timers + snapshots",
+      "Runs locally in this browser",
+    ];
+  } else if (activeFeature === "headcount") {
+    const statusRow =
+      latency !== null ? `${latency} ms latency` : "Measuring latency…";
+    rows = [
+      "Head detection",
+      statusRow,
+      "Head IDs + timers + snapshots",
       "Runs locally in this browser",
     ];
   } else {

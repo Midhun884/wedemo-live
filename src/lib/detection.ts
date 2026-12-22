@@ -39,6 +39,17 @@ export interface SeatOverlay {
   personTimers: Record<number, { seconds: number; alert: boolean }>;
 }
 
+export interface TimerChip {
+  text: string;
+  alert?: boolean;
+  accent: "amber" | "green";
+}
+
+export interface WaitOverlay {
+  /** Wait clock per track ID, drawn above that person's box. */
+  timers: Record<number, TimerChip>;
+}
+
 export interface SceneSnapshot {
   feature: DetectionKind;
   mode: ActiveMode;
@@ -878,16 +889,17 @@ function drawSeatZones(
 }
 
 /**
- * Draw the live dwell counter above each seated person's box (above the
- * person label). Alerts switch the chip to red with an ALERT prefix.
+ * Draw a small counter chip above each person's box (above their label, so it
+ * sits on top of the head). Seat alerts switch the chip to red; plain wait
+ * timers use a dark chip with a green accent.
  */
-function drawSeatPersonTimers(
+function drawPersonTimerChips(
   context: CanvasRenderingContext2D,
   canvasWidth: number,
   canvasHeight: number,
   map: CoverMap,
   scene: SceneSnapshot,
-  overlay: SeatOverlay,
+  chips: Record<number, TimerChip>,
 ) {
   const compact = canvasWidth < 520;
   const chipHeight = compact ? 20 : 22;
@@ -901,17 +913,15 @@ function drawSeatPersonTimers(
     const trackId = (detection as TrackedDetection).trackId;
     const bbox = detection.boundingBox;
     if (trackId === undefined || !bbox) continue;
-    const timer = overlay.personTimers[trackId];
-    if (!timer) continue;
+    const chip = chips[trackId];
+    if (!chip) continue;
 
     const rect = mapBox(bbox, canvasWidth, map, scene.mirrored);
     if (rect.width < 4 || rect.height < 4) continue;
 
-    const text = timer.alert
-      ? `ALERT ${formatSeconds(timer.seconds)}`
-      : formatSeconds(timer.seconds);
+    const alert = Boolean(chip.alert);
     context.font = labelFont(chipFont);
-    const chipWidth = Math.ceil(context.measureText(text).width + padX * 2);
+    const chipWidth = Math.ceil(context.measureText(chip.text).width + padX * 2);
     const chipX = Math.max(
       6,
       Math.min(rect.x, canvasWidth - chipWidth - 6),
@@ -935,22 +945,51 @@ function drawSeatPersonTimers(
     }
 
     roundedRectPath(context, chipX, chipY, chipWidth, chipHeight, 5);
-    context.fillStyle = timer.alert
+    context.fillStyle = alert
       ? "rgba(229, 72, 77, 0.96)"
       : "rgba(8, 7, 18, 0.88)";
     context.fill();
-    if (!timer.alert) {
-      context.strokeStyle = "rgba(245, 158, 11, 0.55)";
+    if (!alert) {
+      context.strokeStyle =
+        chip.accent === "amber"
+          ? "rgba(245, 158, 11, 0.55)"
+          : "rgba(107, 198, 59, 0.72)";
       context.lineWidth = 1;
       context.stroke();
     }
 
-    context.fillStyle = timer.alert ? "#FFFFFF" : "#FDE68A";
+    context.fillStyle = alert
+      ? "#FFFFFF"
+      : chip.accent === "amber"
+        ? "#FDE68A"
+        : "#D9F7C5";
     context.textBaseline = "middle";
     context.font = labelFont(chipFont);
-    context.fillText(text, chipX + padX, chipY + chipHeight / 2 + 0.5);
+    context.fillText(chip.text, chipX + padX, chipY + chipHeight / 2 + 0.5);
   }
   context.restore();
+}
+
+/** Live dwell counters for seated people, with an ALERT prefix when fired. */
+function drawSeatPersonTimers(
+  context: CanvasRenderingContext2D,
+  canvasWidth: number,
+  canvasHeight: number,
+  map: CoverMap,
+  scene: SceneSnapshot,
+  overlay: SeatOverlay,
+) {
+  const chips: Record<number, TimerChip> = {};
+  for (const [key, timer] of Object.entries(overlay.personTimers)) {
+    chips[Number(key)] = {
+      text: timer.alert
+        ? `ALERT ${formatSeconds(timer.seconds)}`
+        : formatSeconds(timer.seconds),
+      alert: timer.alert,
+      accent: "amber",
+    };
+  }
+  drawPersonTimerChips(context, canvasWidth, canvasHeight, map, scene, chips);
 }
 
 export function drawScene(
@@ -961,6 +1000,7 @@ export function drawScene(
   video: HTMLVideoElement | null,
   roiOverlay: RoiOverlay | null = null,
   seatOverlay: SeatOverlay | null = null,
+  waitOverlay: WaitOverlay | null = null,
 ) {
   context.clearRect(0, 0, canvasWidth, canvasHeight);
   if (!scene || scene.sourceWidth <= 0 || scene.sourceHeight <= 0) return;
@@ -1005,6 +1045,18 @@ export function drawScene(
       map,
       scene,
       seatOverlay,
+    );
+  }
+
+  // Person Waiting: one wait clock above every person's head.
+  if (waitOverlay) {
+    drawPersonTimerChips(
+      context,
+      canvasWidth,
+      canvasHeight,
+      map,
+      scene,
+      waitOverlay.timers,
     );
   }
 }
