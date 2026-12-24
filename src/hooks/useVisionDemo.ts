@@ -1,3 +1,8 @@
+/**
+ * Proprietary and confidential — © 2026 JEZT Technologies.
+ * Do not copy, modify or redistribute without permission.
+ */
+
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -147,6 +152,11 @@ export interface DemoEvent {
 export interface StreamInfo {
   width: number;
   height: number;
+}
+
+export interface CameraCapabilities {
+  maxWidth: number | null;
+  maxHeight: number | null;
 }
 
 export interface RegisteredPerson {
@@ -565,6 +575,7 @@ export interface VisionDemoController {
   stats: DemoStats;
   events: DemoEvent[];
   streamInfo: StreamInfo | null;
+  cameraCapabilities: CameraCapabilities | null;
 
   enableCamera: () => void;
   retryModels: () => void;
@@ -638,6 +649,8 @@ export function useVisionDemo(): VisionDemoController {
   const [stats, setStats] = useState<DemoStats>(EMPTY_STATS);
   const [events, setEvents] = useState<DemoEvent[]>([]);
   const [streamInfo, setStreamInfo] = useState<StreamInfo | null>(null);
+  const [cameraCapabilities, setCameraCapabilities] =
+    useState<CameraCapabilities | null>(null);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -1036,6 +1049,7 @@ export function useVisionDemo(): VisionDemoController {
       setPausedState(false);
       streamInfoRef.current = null;
       setStreamInfo(null);
+      setCameraCapabilities(null);
       healthBaselineRef.current = null;
       healthPendingBaselineRef.current = false;
       healthCandidateRef.current = null;
@@ -1072,8 +1086,10 @@ export function useVisionDemo(): VisionDemoController {
           audio: false,
           video: {
             facingMode: { ideal: "user" },
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
+            // Ask for the best the camera can deliver; a camera reports its
+            // actual stream size below, which drives the Low / Mid / Max tier.
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
           },
         });
 
@@ -1090,6 +1106,29 @@ export function useVisionDemo(): VisionDemoController {
 
         streamRef.current = stream;
         video.srcObject = stream;
+
+        // Read the camera's own reported maximum resolution when available.
+        try {
+          const track = stream.getVideoTracks()[0];
+          const caps = track?.getCapabilities?.() as
+            | {
+                width?: { max?: number };
+                height?: { max?: number };
+              }
+            | undefined;
+          const maxWidth =
+            typeof caps?.width?.max === "number" ? caps.width.max : null;
+          const maxHeight =
+            typeof caps?.height?.max === "number" ? caps.height.max : null;
+          setCameraCapabilities(
+            maxWidth !== null || maxHeight !== null
+              ? { maxWidth, maxHeight }
+              : null,
+          );
+        } catch {
+          setCameraCapabilities(null);
+        }
+
         try {
           await video.play();
         } catch {
@@ -4347,6 +4386,7 @@ export function useVisionDemo(): VisionDemoController {
     stats,
     events,
     streamInfo,
+    cameraCapabilities,
     enableCamera,
     retryModels,
   };

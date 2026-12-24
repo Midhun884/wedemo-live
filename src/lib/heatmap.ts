@@ -1,3 +1,8 @@
+/**
+ * Proprietary and confidential — © 2026 JEZT Technologies.
+ * Do not copy, modify or redistribute without permission.
+ */
+
 export const HEAT_COLS = 96;
 export const HEAT_ROWS = 64;
 

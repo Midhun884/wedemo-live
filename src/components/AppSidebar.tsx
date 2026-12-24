@@ -1,3 +1,8 @@
+/**
+ * Proprietary and confidential — © 2026 JEZT Technologies.
+ * Do not copy, modify or redistribute without permission.
+ */
+
 "use client";
 
 import {
@@ -205,7 +210,7 @@ export function AppSidebar({
         type="button"
         onClick={() => onSelect(feature.id)}
         aria-current={active ? "page" : undefined}
-        className={`flex min-h-[40px] w-full items-center gap-2.5 rounded-full px-4 py-2 text-left text-[13px] transition-all duration-150 lg:min-h-[35px] lg:py-0.5 ${
+        className={`flex min-h-[40px] w-full items-center gap-2.5 rounded-full px-4 py-2 text-left text-[13px] transition-all duration-150 lg:min-h-[34px] lg:py-0.5 ${
           active
             ? "bg-[#0B0B0C] font-medium text-white shadow-[0_16px_30px_-16px_rgba(0,0,0,0.85)]"
             : "text-[#54545c] hover:bg-white/70 hover:text-[#0B0B0C]"
@@ -236,8 +241,8 @@ export function AppSidebar({
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
       {/* Brand: animated JEZT Technologies vector logo, looping */}
-      <div className="flex h-[68px] shrink-0 items-center px-5">
-        <AnimatedJeztLogo className="w-full max-w-[196px] select-none" />
+      <div className="flex h-[64px] shrink-0 items-center px-5">
+        <AnimatedJeztLogo className="w-full max-w-[192px] select-none" />
       </div>
 
       {/* Capabilities */}
@@ -255,7 +260,7 @@ export function AppSidebar({
           <div key={group.id} className="mb-0.5">
             <div
               className={`mb-0.5 flex items-center gap-2 px-4 ${
-                groupIndex === 0 ? "mt-0.5" : "mt-1.5"
+                groupIndex === 0 ? "mt-0" : "mt-1"
               }`}
             >
               <span className="text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[#8e8e97]">
@@ -314,9 +319,9 @@ export function AppSidebar({
         ) : null}
       </nav>
 
-      {/* Local processing card + collapse */}
-      <div className="shrink-0 px-4 pb-2.5 pt-1">
-        <div className="glass-card rounded-[24px] p-3.5">
+      {/* Local processing card + collapse + proprietary notice */}
+      <div className="shrink-0 px-4 pb-2 pt-1">
+        <div className="glass-card rounded-[24px] p-3">
           <p className="text-[14px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
             Local processing
           </p>
@@ -346,6 +351,10 @@ export function AppSidebar({
           <CaretDoubleLeft size={16} weight="bold" aria-hidden="true" />
           Collapse sidebar
         </button>
+
+        <p className="mt-1.5 px-1 text-center text-[9.5px] leading-[1.35] tracking-[0.02em] text-[#8a8a93]">
+          © JEZT Technologies · Proprietary demo · Do not copy or reuse
+        </p>
       </div>
     </div>
   );

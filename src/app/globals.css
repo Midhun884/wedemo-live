@@ -1,3 +1,6 @@
+/* Proprietary and confidential — © 2026 JEZT Technologies.
+   Do not copy, modify or redistribute without permission. */
+
 @import "tailwindcss";
 
 @theme inline {
@@ -326,6 +329,26 @@ canvas {
       0 0 0 0 rgba(124, 108, 240, 0),
       0 16px 30px -12px rgba(84, 70, 220, 0.8);
   }
+}
+
+/* Content-protection deterrents: the interface text and images cannot be
+   selected or dragged; form fields remain editable and selectable. */
+.glass-ui {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.glass-ui input,
+.glass-ui textarea,
+.glass-ui [contenteditable="true"] {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.glass-ui img {
+  -webkit-user-drag: none;
 }
 
 /* Pills everywhere inside the glass UI: buttons, chips, number inputs and

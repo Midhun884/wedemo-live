@@ -1,3 +1,8 @@
+/**
+ * Proprietary and confidential — © 2026 JEZT Technologies.
+ * Do not copy, modify or redistribute without permission.
+ */
+
 export type SeatRuleMode = "occupied" | "empty";
 
 export function formatSeconds(totalSeconds: number): string {

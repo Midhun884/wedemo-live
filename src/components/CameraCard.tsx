@@ -1,3 +1,8 @@
+/**
+ * Proprietary and confidential — © 2026 JEZT Technologies.
+ * Do not copy, modify or redistribute without permission.
+ */
+
 "use client";
 
 import {
@@ -20,11 +25,14 @@ import {
 
 import {
   formatClock,
+  type CameraCapabilities,
   type CameraMode,
   type DemoStats,
   type HealthState,
   type ModelStatus,
+  type StreamInfo,
 } from "@/hooks/useVisionDemo";
+import { RESOLUTION_TIERS, classifyResolution } from "@/lib/resolution";
 import {
   FACE_MODES,
   OBJECT_MODES,
@@ -95,6 +103,8 @@ interface CameraCardProps {
   modelStatus: ModelStatus;
   stats: DemoStats;
   health: HealthState;
+  streamInfo: StreamInfo | null;
+  cameraCapabilities: CameraCapabilities | null;
   onEnableCamera: () => void;
   onRetryModels: () => void;
   onResume: () => void;
@@ -246,6 +256,8 @@ export function CameraCard({
   modelStatus,
   stats,
   health,
+  streamInfo,
+  cameraCapabilities,
   onEnableCamera,
   onRetryModels,
   onResume,
@@ -376,6 +388,16 @@ export function CameraCard({
     overlay === null &&
     blacklistAlert !== null &&
     !faceEnrollActive;
+  const liveResolution =
+    streamInfo && streamInfo.width > 0 && streamInfo.height > 0
+      ? classifyResolution(streamInfo.width, streamInfo.height)
+      : null;
+  const showLiveHud =
+    activeFeature === "live" &&
+    isLive &&
+    !paused &&
+    overlay === null &&
+    liveResolution !== null;
   const seatInteractive =
     activeFeature === "seat" &&
     seatDrawing &&
@@ -789,6 +811,60 @@ export function CameraCard({
                 <span>People only</span>
               </div>
             </>
+          ) : null}
+
+          {showLiveHud && liveResolution ? (
+            <div className="pointer-events-none absolute bottom-3 left-3 z-20 max-w-[calc(100%-24px)] rounded-[16px] border border-white/15 bg-[#0B0D14]/75 px-3.5 py-2.5 text-white shadow-[0_18px_34px_-18px_rgba(0,0,0,0.8)] backdrop-blur-md">
+              <p className="font-mono text-[9px] font-medium uppercase leading-none tracking-[0.18em] text-white/55">
+                Direct from camera
+              </p>
+              <p className="mt-1.5 flex items-center gap-2">
+                <span className="whitespace-nowrap font-display text-[20px] font-medium leading-none tracking-[-0.02em] tabular-nums">
+                  {liveResolution.width} × {liveResolution.height}
+                </span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[9.5px] font-semibold uppercase leading-none tracking-[0.1em] ${
+                    liveResolution.tier === "max"
+                      ? "bg-[#E1F2D7] text-[#2C7A16]"
+                      : liveResolution.tier === "mid"
+                        ? "bg-[#FEF3C7] text-[#92400E]"
+                        : "bg-white/20 text-white/90"
+                  }`}
+                >
+                  {liveResolution.tierLabel}
+                </span>
+              </p>
+              <div className="mt-2 flex items-center gap-1">
+                {RESOLUTION_TIERS.map((tier, index) => (
+                  <span
+                    key={tier.id}
+                    className={`h-1.5 flex-1 rounded-full ${
+                      index <= liveResolution.tierIndex
+                        ? "bg-[#8FE06A]"
+                        : "bg-white/15"
+                    }`}
+                  />
+                ))}
+              </div>
+              <div className="mt-1 flex items-center justify-between gap-3 font-mono text-[8.5px] uppercase leading-none tracking-[0.14em] text-white/45">
+                {RESOLUTION_TIERS.map((tier, index) => (
+                  <span
+                    key={tier.id}
+                    className={
+                      index === liveResolution.tierIndex ? "text-white/90" : ""
+                    }
+                  >
+                    {tier.label}
+                  </span>
+                ))}
+              </div>
+              <p className="mt-1.5 font-mono text-[9.5px] leading-none text-white/55">
+                {liveResolution.aspect} · {liveResolution.megapixels} MP
+                {cameraCapabilities?.maxWidth && cameraCapabilities?.maxHeight
+                  ? ` · camera max ${cameraCapabilities.maxWidth} × ${cameraCapabilities.maxHeight}`
+                  : ""}
+              </p>
+            </div>
           ) : null}
 
           {showHealthHud ? (

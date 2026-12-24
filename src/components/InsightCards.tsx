@@ -1,3 +1,8 @@
+/**
+ * Proprietary and confidential — © 2026 JEZT Technologies.
+ * Do not copy, modify or redistribute without permission.
+ */
+
 "use client";
 
 import { useState } from "react";
@@ -39,6 +44,7 @@ import type {
 import { formatSeconds, type SeatRuleMode } from "@/lib/seat";
 import type { RoiRect } from "@/lib/detection";
 import { formatTrackId } from "@/lib/tracker";
+import { RESOLUTION_TIERS, classifyResolution } from "@/lib/resolution";
 import { formatWaitClock, formatWaitWords } from "@/lib/waiting";
 import {
   CLASS_OPTIONS,
@@ -114,6 +120,7 @@ export function LiveDetectionsCard({
   activeRecognitions,
   registeredPeople,
   attendanceRows,
+  streamInfo,
 }: {
   activeFeature: FeatureId;
   activeMode: ActiveMode;
@@ -135,20 +142,64 @@ export function LiveDetectionsCard({
   activeRecognitions: PersonPresence[];
   registeredPeople: RegisteredPerson[];
   attendanceRows: AttendanceRow[];
+  streamInfo: StreamInfo | null;
 }) {
   if (activeFeature === "live") {
     const ready = isReady(activeFeature, cameraMode, modelStatus, stats);
+    const resolution =
+      ready && streamInfo && streamInfo.width > 0 && streamInfo.height > 0
+        ? classifyResolution(streamInfo.width, streamInfo.height)
+        : null;
     return (
       <section aria-label="Live stream" className={CARD}>
         <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
           Live stream
         </h2>
-        <p className="mt-3.5 glass-stat text-[36px] leading-none text-[#0E0E11]">
-          Live
+        <p className="mt-3.5 flex flex-wrap items-baseline gap-x-2 gap-y-1 glass-stat text-[42px] leading-none tabular-nums text-[#0E0E11]">
+          {resolution ? resolution.tierLabel : "Live"}
+          {resolution ? (
+            <span className="text-[18px] font-medium tracking-normal text-[#8a8a93]">
+              / {resolution.width} × {resolution.height}
+            </span>
+          ) : null}
         </p>
-        <p className="mt-2 text-[13px] text-[#62626a]">
-          {ready
-            ? "Raw webcam feed, no detections"
+        <div
+          className="mt-3 flex items-center gap-1"
+          role="img"
+          aria-label={
+            resolution
+              ? `Resolution tier ${resolution.tierLabel}, ${resolution.width} by ${resolution.height}`
+              : "Stream quality not ready"
+          }
+        >
+          {RESOLUTION_TIERS.map((tier, index) => (
+            <span
+              key={tier.id}
+              className={`h-1.5 flex-1 rounded-full ${
+                resolution && index <= resolution.tierIndex
+                  ? "bg-[#8FE06A]"
+                  : "bg-white/15"
+              }`}
+            />
+          ))}
+        </div>
+        <div className="mt-1.5 flex justify-between font-mono text-[9px] uppercase leading-none tracking-[0.14em] text-white/45">
+          {RESOLUTION_TIERS.map((tier, index) => (
+            <span
+              key={tier.id}
+              className={
+                resolution && index === resolution.tierIndex
+                  ? "font-semibold text-white/85"
+                  : ""
+              }
+            >
+              {tier.label}
+            </span>
+          ))}
+        </div>
+        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#62626a]">
+          {ready && resolution
+            ? `Raw webcam feed, no detections · ${resolution.aspect} · ${resolution.megapixels} MP`
             : waitingLabel(activeFeature, cameraMode, modelStatus)}
         </p>
       </section>
@@ -2595,7 +2646,11 @@ export function FrameCountCard({
   }
 
   if (activeFeature === "live") {
-    const hasStream = ready && streamInfo !== null;
+    const hasStream =
+      ready && streamInfo !== null && streamInfo.width > 0 && streamInfo.height > 0;
+    const resolution = hasStream
+      ? classifyResolution(streamInfo.width, streamInfo.height)
+      : null;
     return (
       <section aria-label="Stream quality" className={`${CARD} flex flex-col`}>
         <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
@@ -2603,27 +2658,49 @@ export function FrameCountCard({
         </h2>
 
         <p className="mt-4 glass-stat text-[40px] leading-none tabular-nums text-[#0E0E11]">
-          {hasStream ? `${streamInfo.height}p` : "—"}
+          {resolution ? `${resolution.height}p` : "—"}
         </p>
 
         <div
-          className="mt-4 h-2 w-full overflow-hidden rounded-full bg-black/10"
+          className="mt-4"
           role="img"
           aria-label={
-            hasStream
-              ? `Stream resolution ${streamInfo.width} by ${streamInfo.height}`
+            resolution
+              ? `Resolution tier ${resolution.tierLabel}, stream resolution ${resolution.width} by ${resolution.height}`
               : "Stream not ready"
           }
         >
-          <div
-            className="h-full origin-left rounded-full bg-[#67C23A] transition-transform duration-300 ease-out"
-            style={{ transform: `scaleX(${hasStream ? 1 : 0})` }}
-          />
+          <div className="flex items-center gap-1">
+            {RESOLUTION_TIERS.map((tier, index) => (
+              <span
+                key={tier.id}
+                className={`h-2 flex-1 rounded-full transition-colors duration-300 ${
+                  resolution && index <= resolution.tierIndex
+                    ? "bg-[#67C23A]"
+                    : "bg-white/15"
+                }`}
+              />
+            ))}
+          </div>
+          <div className="mt-1.5 flex justify-between font-mono text-[9.5px] uppercase leading-none tracking-[0.14em] text-white/45">
+            {RESOLUTION_TIERS.map((tier, index) => (
+              <span
+                key={tier.id}
+                className={
+                  resolution && index === resolution.tierIndex
+                    ? "font-semibold text-white/85"
+                    : ""
+                }
+              >
+                {tier.label}
+              </span>
+            ))}
+          </div>
         </div>
 
         <p className="mt-2.5 text-[13px] leading-[1.45] text-[#62626a]">
-          {hasStream
-            ? `${streamInfo.width} × ${streamInfo.height} · raw webcam feed`
+          {hasStream && resolution
+            ? `${resolution.width} × ${resolution.height} · ${resolution.tierLabel} resolution · ${resolution.aspect} · raw webcam feed`
             : waitingLabel(activeFeature, cameraMode, modelStatus)}
         </p>
       </section>
@@ -2803,7 +2880,7 @@ export function ActiveModeCard({
   if (activeFeature === "live") {
     title = "Pass-through";
     description =
-      "Live Feed shows the unmodified webcam stream, with no detection and no overlays.";
+      "Live Feed shows the unmodified webcam stream with no detection, plus a live resolution readout from the camera: Low, Mid or Max.";
   } else if (activeFeature === "seat") {
     title = "Seat occupancy";
     description =

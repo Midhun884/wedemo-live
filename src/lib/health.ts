@@ -1,3 +1,8 @@
+/**
+ * Proprietary and confidential — © 2026 JEZT Technologies.
+ * Do not copy, modify or redistribute without permission.
+ */
+
 export const HEALTH_WIDTH = 80;
 export const HEALTH_HEIGHT = 45;
 export const HEALTH_EDGE_THRESHOLD = 90;

@@ -1,5 +1,11 @@
+/**
+ * Proprietary and confidential — © 2026 JEZT Technologies.
+ * Do not copy, modify or redistribute without permission.
+ */
+
 import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Sans, JetBrains_Mono, Sora } from "next/font/google";
+import { ContentGuard } from "@/components/ContentGuard";
 import "./globals.css";
 
 const sora = Sora({
@@ -79,6 +85,7 @@ export default function RootLayout({
       </head>
       <body className="h-full bg-[#dcdce0] font-sans text-[#0E0E11]">
         {children}
+        <ContentGuard />
       </body>
     </html>
   );

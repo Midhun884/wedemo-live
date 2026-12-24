@@ -1,4 +1,6 @@
-# JEZT AI — Vision Demo (WeDemo Live)
+# JEZT.IN — Vision Demo (WeDemo Live)
+
+> **Proprietary and confidential** — © 2026 JEZT Technologies. This UI, source code, models and brand assets are private property; do not copy, modify or redistribute without permission.
 
 A client-facing live webcam demo for **JEZT Eye Pro**. The page opens on a light, dashboard-style console: a capability rail on the left, a camera stage in the middle, and live detection, event, and processing cards around it.
 
@@ -8,9 +10,13 @@ A client-facing live webcam demo for **JEZT Eye Pro**. The page opens on a light
 
 ### Live Feed
 
-- Starts the real webcam automatically.
+- Starts the real webcam automatically (requests up to 1920×1080; the camera delivers its best available mode).
 - Shows the **raw live stream with no detection, no boxes, and no overlays**.
-- The right-hand card becomes a live stream summary; the bottom cards show stream quality, the active pass-through mode, and an idle processing summary.
+- **Resolution readout direct from the camera:** the actual stream width × height is read from the live video and grouped into three tiers — **Low** (under 640×480), **Mid** (640×480 up to 1600×900, e.g. 1280×720) and **Max** (1600×900 and above, e.g. 1920×1080).
+  - An in-feed glass HUD at the bottom-left of the live feed shows `Direct from camera`, the stream resolution (`1280 × 720`), a **Low / Mid / Max** tier badge, a three-step tier meter, aspect ratio, megapixels and — when the browser exposes it — the camera's reported maximum resolution (`track.getCapabilities()`, e.g. `camera max 1920 × 1080`).
+  - The dark **Live stream** card shows the tier and resolution (`Mid / 1280 × 720`) with the tier meter and `Raw webcam feed, no detections · 16:9 · 0.9 MP`.
+  - The **Stream quality** card shows the stream height (`720p`) and a three-segment **Low / Mid / Max** tier scale with the active tier highlighted.
+- The bottom cards show stream quality, the active pass-through mode, and an idle processing summary.
 
 ### Object Detection
 
@@ -325,3 +331,29 @@ The favicon in `src/app/icon.png` is derived from the supplied JEZT mark.
 - Typography: Sora for the wordmark, IBM Plex Sans for interface text, JetBrains Mono for timecode and event timestamps.
 - Object and face detection confidence scores are intentionally not shown. The only percentages are the face-recognition **match accuracy** requested for uploaded photos (Face Recognition and Blacklist).
 - Object overlays use green boxes and labels; Face overlays use blue boxes and labels with red landmark dots, turning red for blacklisted matches; polygon areas use amber, green and red outlines.
+- A tiny proprietary notice appears at the bottom of the sidebar and as a footer under the dashboard: `© JEZT Technologies · Proprietary demo · Do not copy or reuse`. Every source file in `src/` and `next.config.ts` starts with a proprietary header comment.
+
+## License
+
+**Proprietary and confidential — © 2026 JEZT Technologies.** The UI design, source code, custom models, animations, logo and brand assets in this repository are private property. Unauthorised copying, modification, or redistribution is prohibited without written permission.
+
+### Content protection
+
+The web app includes client-side deterrents (`src/components/ContentGuard.tsx`):
+
+- the right-click context menu is disabled across the page
+- `F12`, `Ctrl/Cmd+Shift+I/J/C/K`, `Ctrl/Cmd+U` (view source) and `Ctrl/Cmd+S` (save page) are blocked
+- image dragging, text selection and copying are disabled outside form fields
+- a full-page shield covers the demo while docked developer tools or a debugger are detected (viewport-gap and debugger-timing probe every 1.2 s)
+- production browser source maps are disabled (`productionBrowserSourceMaps: false`)
+
+These measures deter casual inspection only. Any HTML/CSS/JavaScript delivered to a browser can ultimately be viewed or extracted by a determined user, and the open-source third-party runtimes (MediaPipe, face-api.js, ONNX Runtime, head-detector weights) are publicly available under their own licenses. To protect the original source, keep the GitHub repository (or its source branch) private and publish only the built `out/` export.
+
+Third-party components remain under their own licenses and attributions:
+
+- **MediaPipe Tasks Vision** (`@mediapipe/tasks-vision`) — Apache-2.0
+- **face-api.js** (`@vladmandic/face-api`) — MIT
+- **ONNX Runtime Web** (`onnxruntime-web`) — MIT
+- **tinylens/head-detector-small** model — Apache-2.0 (used locally via Hugging Face)
+- **Phosphor Icons** (`@phosphor-icons/react`) — MIT
+- **Sora**, **IBM Plex Sans**, **JetBrains Mono** fonts (via `next/font/google`) — SIL Open Font License 1.1

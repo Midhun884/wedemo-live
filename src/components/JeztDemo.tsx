@@ -1,3 +1,8 @@
+/**
+ * Proprietary and confidential — © 2026 JEZT Technologies.
+ * Do not copy, modify or redistribute without permission.
+ */
+
 "use client";
 
 import { useEffect, useRef, useState } from "react";
@@ -149,6 +154,7 @@ export function JeztDemo() {
     stats,
     events,
     streamInfo,
+    cameraCapabilities,
     enableCamera,
     retryModels,
   } = useVisionDemo();
@@ -657,6 +663,8 @@ export function JeztDemo() {
                 modelStatus={activeModelStatus}
                 stats={stats}
                 health={health}
+                streamInfo={streamInfo}
+                cameraCapabilities={cameraCapabilities}
                 onEnableCamera={enableCamera}
                 onRetryModels={retryModels}
                 onResume={togglePaused}
@@ -685,6 +693,7 @@ export function JeztDemo() {
                     activeRecognitions={activeRecognitions}
                     registeredPeople={registeredPeople}
                     attendanceRows={attendanceRows}
+                    streamInfo={streamInfo}
                   />
                 </div>
                 <RecentEventsCard events={events} />
@@ -880,6 +889,10 @@ export function JeztDemo() {
                 stats={stats}
               />
             </div>
+
+            <p className="mt-6 px-2 text-center text-[10.5px] leading-relaxed tracking-[0.04em] text-[#8a8a93]">
+              © JEZT Technologies · Proprietary demo · Do not copy or reuse
+            </p>
           </div>
         </main>
       </div>

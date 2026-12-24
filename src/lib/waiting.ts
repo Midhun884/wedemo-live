@@ -1,3 +1,8 @@
+/**
+ * Proprietary and confidential — © 2026 JEZT Technologies.
+ * Do not copy, modify or redistribute without permission.
+ */
+
 import type { BoundingBox } from "@mediapipe/tasks-vision";
 
 const THUMB_SIZE = 128;

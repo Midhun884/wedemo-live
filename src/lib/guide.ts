@@ -1,3 +1,8 @@
+/**
+ * Proprietary and confidential — © 2026 JEZT Technologies.
+ * Do not copy, modify or redistribute without permission.
+ */
+
 import type { FeatureId } from "./features";
 
 export interface FeatureGuide {
@@ -10,9 +15,9 @@ export interface FeatureGuide {
 /** Dynamic feature guide shown above the dashboard for the active capability. */
 export const FEATURE_GUIDES: Record<FeatureId, FeatureGuide> = {
   live: {
-    headline: "Raw live feed",
+    headline: "Raw live feed with camera readout",
     description:
-      "Your unmodified webcam stream — no boxes, labels or processing. Use it to check framing and lighting, or as a clean pass-through view before picking a capability on the left.",
+      "Your unmodified webcam stream — no boxes, labels or processing — with the actual resolution read straight from the camera and grouped as Low, Mid or Max. Use it to check framing, lighting and camera quality before picking a capability on the left.",
   },
   health: {
     headline: "Watch the camera itself",

@@ -1,3 +1,8 @@
+/**
+ * Proprietary and confidential — © 2026 JEZT Technologies.
+ * Do not copy, modify or redistribute without permission.
+ */
+
 // Animated JEZT Technologies vector logo (from the supplied jezt-logo.svg).
 // Kept as a raw string so the element IDs used by the wake-up animation stay intact.
 export const JEZT_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" id="jezt-logo" viewBox="998 1373 6004 1755" role="img" aria-labelledby="jezt-title jezt-description">

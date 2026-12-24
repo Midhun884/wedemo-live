@@ -1,4 +1,9 @@
 /**
+ * Proprietary and confidential — © 2026 JEZT Technologies.
+ * Do not copy, modify or redistribute without permission.
+ */
+
+/**
  * Face recognition with face-api.js (@vladmandic/face-api): Tiny Face Detector,
  * 68-point landmarks and the 128-D face recognition descriptor. The script and
  * model weights load from jsDelivr and run locally in the browser.
