@@ -11,6 +11,7 @@ const HEAT_ADD_RATE = 2.2; // heat added per second at a centroid peak
 const HEAT_RADIUS_X = 0.05; // Gaussian radius in normalized display width
 const HEAT_RADIUS_Y = 0.07; // Gaussian radius in normalized display height
 const MAX_HEAT = 18;
+const CROWD_HEAT_WEIGHT = 1.3; // seconds-equivalent per head for the crowd density map
 
 const THERMAL_STOPS: Array<[number, number, number, number]> = [
   [0.0, 37, 99, 235],
@@ -75,6 +76,19 @@ export function addPersonCentroidHeat(
       }
     }
   }
+}
+
+/**
+ * Rebuild the crowd density grid from scratch for the current head positions.
+ * A single head shows as a mild orange spot; overlapping heads add up to deep
+ * red and white, so clusters where many people gather stand out immediately.
+ */
+export function fillCrowdHeat(
+  grid: Float32Array,
+  points: Array<{ x: number; y: number }>,
+): void {
+  grid.fill(0);
+  addPersonCentroidHeat(grid, points, CROWD_HEAT_WEIGHT);
 }
 
 function thermalColor(intensity: number): [number, number, number] {

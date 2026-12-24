@@ -27,8 +27,10 @@ import {
   formatClock,
   type CameraCapabilities,
   type CameraMode,
+  type CrowdStatus,
   type DemoStats,
   type HealthState,
+  type MissingObjectStatus,
   type ModelStatus,
   type StreamInfo,
 } from "@/hooks/useVisionDemo";
@@ -92,6 +94,15 @@ interface CameraCardProps {
   updateRoiDraft: (x: number, y: number) => void;
   endRoiDraft: () => void;
   cancelRoiDraft: () => void;
+  crowdStatus: CrowdStatus;
+  missingStatus: MissingObjectStatus;
+  missingDrawing: boolean;
+  onToggleMissingDrawing: () => void;
+  onClearMissingObject: () => void;
+  beginMissingDraft: (x: number, y: number) => void;
+  updateMissingDraft: (x: number, y: number) => void;
+  endMissingDraft: () => void;
+  cancelMissingDraft: () => void;
   stageRef: RefObject<HTMLDivElement | null>;
   videoRef: RefObject<HTMLVideoElement | null>;
   canvasRef: RefObject<HTMLCanvasElement | null>;
@@ -245,6 +256,15 @@ export function CameraCard({
   updateRoiDraft,
   endRoiDraft,
   cancelRoiDraft,
+  crowdStatus,
+  missingStatus,
+  missingDrawing,
+  onToggleMissingDrawing,
+  onClearMissingObject,
+  beginMissingDraft,
+  updateMissingDraft,
+  endMissingDraft,
+  cancelMissingDraft,
   stageRef,
   videoRef,
   canvasRef,
@@ -411,13 +431,28 @@ export function CameraCard({
     overlay === null &&
     Boolean(seatAlertText);
 
+  const missingMarked = missingStatus.status !== "idle";
+  const missingAlert = missingStatus.status === "missing";
+  const missingInteractive =
+    activeFeature === "missing" &&
+    missingDrawing &&
+    isLive &&
+    !paused &&
+    overlay === null;
+  const showMissingHud =
+    activeFeature === "missing" && isLive && !paused && overlay === null;
+  const showCrowdHud =
+    activeFeature === "crowd" && isLive && !paused && overlay === null;
+  const crowdAlert = showCrowdHud && crowdStatus.alert;
+
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!roiInteractive && !seatInteractive) return;
+    if (!roiInteractive && !seatInteractive && !missingInteractive) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     const point = pointInViewport(event, event.currentTarget);
     if (roiInteractive) beginRoiDraft(point.x, point.y);
-    else beginSeatDraft(point.x, point.y);
+    else if (seatInteractive) beginSeatDraft(point.x, point.y);
+    else beginMissingDraft(point.x, point.y);
   };
 
   const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -426,28 +461,31 @@ export function CameraCard({
       onUpdatePolygonCursor(point.x, point.y);
       return;
     }
-    if (!roiInteractive && !seatInteractive) return;
+    if (!roiInteractive && !seatInteractive && !missingInteractive) return;
     const point = pointInViewport(event, event.currentTarget);
     if (roiInteractive) updateRoiDraft(point.x, point.y);
-    else updateSeatDraft(point.x, point.y);
+    else if (seatInteractive) updateSeatDraft(point.x, point.y);
+    else updateMissingDraft(point.x, point.y);
   };
 
   const handlePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!roiInteractive && !seatInteractive) return;
+    if (!roiInteractive && !seatInteractive && !missingInteractive) return;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
     if (roiInteractive) endRoiDraft();
-    else endSeatDraft();
+    else if (seatInteractive) endSeatDraft();
+    else endMissingDraft();
   };
 
   const handlePointerCancel = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!roiInteractive && !seatInteractive) return;
+    if (!roiInteractive && !seatInteractive && !missingInteractive) return;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
     if (roiInteractive) cancelRoiDraft();
-    else cancelSeatDraft();
+    else if (seatInteractive) cancelSeatDraft();
+    else cancelMissingDraft();
   };
 
   const handleStageClick = (event: ReactMouseEvent<HTMLDivElement>) => {
@@ -598,6 +636,44 @@ export function CameraCard({
         </div>
       ) : null}
 
+      {activeFeature === "missing" ? (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <span className="hidden text-[12.5px] leading-none text-[#62626a] sm:inline">
+            {missingDrawing
+              ? "Keep the camera stable, then drag a box around the object to watch"
+              : "Object marked · keep the camera stable"}
+          </span>
+          <div className="ml-auto flex items-center gap-2">
+            <button
+              type="button"
+              aria-pressed={missingDrawing}
+              onClick={onToggleMissingDrawing}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-[18px] border px-3 text-[12.5px] font-medium transition-colors duration-150 ${
+                missingDrawing
+                  ? "border-[#0B0B0C] bg-[#0B0B0C] text-white hover:bg-[#232326]"
+                  : "border-white/80 bg-white/70 text-[#111114] hover:bg-white/90"
+              }`}
+            >
+              <Selection size={14} weight="bold" aria-hidden="true" />
+              {missingDrawing
+                ? "Done drawing"
+                : missingMarked
+                  ? "Re-mark object"
+                  : "Mark object"}
+            </button>
+            <button
+              type="button"
+              onClick={onClearMissingObject}
+              disabled={!missingMarked}
+              className="inline-flex h-9 items-center gap-1.5 rounded-[18px] border border-white/80 bg-white/70 px-3 text-[12.5px] font-medium text-[#2A2A2F] transition-colors duration-150 hover:bg-white/90 disabled:cursor-default disabled:opacity-45"
+            >
+              <Trash size={14} aria-hidden="true" />
+              Clear
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       {polygonFeature ? (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <span className="hidden text-[12.5px] leading-none text-[#62626a] sm:inline">
@@ -653,7 +729,7 @@ export function CameraCard({
           onPointerCancel={handlePointerCancel}
           onClick={handleStageClick}
           style={
-            roiInteractive || seatInteractive
+            roiInteractive || seatInteractive || missingInteractive
               ? { touchAction: "none" }
               : undefined
           }
@@ -662,6 +738,7 @@ export function CameraCard({
           } ${
             roiInteractive ||
             seatInteractive ||
+            missingInteractive ||
             faceEnrollActive ||
             polygonInteractive
               ? "cursor-crosshair select-none"
@@ -718,11 +795,94 @@ export function CameraCard({
             </div>
           ) : null}
 
-          {showBlacklistAlert || showPolygonAlert ? (
+          {showBlacklistAlert ||
+          showPolygonAlert ||
+          crowdAlert ||
+          (showMissingHud && missingAlert) ? (
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 z-[15] bg-[#E5484D]/[0.08] shadow-[inset_0_0_0_2px_rgba(229,72,77,0.55)]"
             />
+          ) : null}
+
+          {showCrowdHud ? (
+            <>
+              {crowdAlert ? (
+                <div
+                  role="alert"
+                  className="pointer-events-none absolute left-3 top-3 z-20 inline-flex max-w-[calc(100%-24px)] items-center gap-2 rounded-[18px] border border-[#F1C7C2] bg-[#FDF1EF]/97 px-3 py-2 text-[13px] font-semibold leading-none text-[#A1281D] shadow-[0_14px_28px_-14px_rgba(16,16,32,0.5)]"
+                >
+                  <WarningCircle size={16} weight="fill" aria-hidden="true" />
+                  Crowd alert · {crowdStatus.count}{" "}
+                  {crowdStatus.count === 1 ? "person" : "people"} in frame ·
+                  Limit {crowdStatus.limit}
+                </div>
+              ) : (
+                <div className="pointer-events-none absolute left-3 top-3 z-20 inline-flex max-w-[calc(100%-24px)] items-center gap-2 rounded-[18px] border border-[#CDE8BD] bg-[#F3FBEE]/95 px-3 py-2 text-[12.5px] font-medium leading-none text-[#2D5A24] shadow-[0_12px_26px_-14px_rgba(16,16,32,0.45)]">
+                  <span
+                    aria-hidden="true"
+                    className="h-2 w-2 rounded-full bg-[#67C23A]"
+                  />
+                  {crowdStatus.count} in frame · Limit {crowdStatus.limit}
+                </div>
+              )}
+              <div className="pointer-events-none absolute bottom-3 left-3 z-20 inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[18px] bg-[#0B0D14]/70 px-2.5 py-2 font-mono text-[10.5px] uppercase leading-none tracking-[0.08em] text-white/90">
+                <span>Few</span>
+                <span
+                  aria-hidden="true"
+                  className="h-1.5 w-24 rounded-full bg-[linear-gradient(90deg,#2563EB_0%,#22C55E_28%,#FACC15_52%,#F97316_74%,#EF4444_100%)]"
+                />
+                <span>Many people</span>
+                <span aria-hidden="true" className="text-white/35">
+                  ·
+                </span>
+                <span>Heat map</span>
+              </div>
+            </>
+          ) : null}
+
+          {showMissingHud && missingAlert ? (
+            <div
+              role="alert"
+              className="pointer-events-none absolute left-3 top-3 z-20 inline-flex max-w-[calc(100%-24px)] items-center gap-2 rounded-[18px] border border-[#F1C7C2] bg-[#FDF1EF]/97 px-3 py-2 text-[13px] font-semibold leading-none text-[#A1281D] shadow-[0_14px_28px_-14px_rgba(16,16,32,0.5)]"
+            >
+              <WarningCircle size={16} weight="fill" aria-hidden="true" />
+              Object missing · Removed from the marked box
+            </div>
+          ) : showMissingHud && missingMarked && !missingInteractive ? (
+            <div className="pointer-events-none absolute left-3 top-3 z-20 inline-flex max-w-[calc(100%-24px)] items-center gap-2 rounded-[18px] border border-[#CDE8BD] bg-[#F3FBEE]/95 px-3 py-2 text-[12.5px] font-medium leading-none text-[#2D5A24] shadow-[0_12px_26px_-14px_rgba(16,16,32,0.45)]">
+              <span
+                aria-hidden="true"
+                className="h-2 w-2 rounded-full bg-[#67C23A]"
+              />
+              Watching marked object · In place
+            </div>
+          ) : null}
+
+          {missingInteractive && !overlay ? (
+            <div className="pointer-events-none absolute left-3 top-3 z-20 inline-flex max-w-[calc(100%-24px)] items-center gap-2 rounded-[18px] border border-[#F1E0BC] bg-[#FEF8EA]/97 px-3 py-2 text-[12.5px] font-medium leading-none text-[#8A5A12] shadow-[0_12px_26px_-14px_rgba(16,16,32,0.45)]">
+              <Selection size={14} weight="bold" aria-hidden="true" />
+              {missingMarked
+                ? "Drag a new box to replace the marked object"
+                : "Keep the camera stable · Drag a box around the object to watch"}
+            </div>
+          ) : null}
+
+          {showMissingHud && missingMarked ? (
+            <div className="pointer-events-none absolute bottom-3 left-3 z-20 inline-flex items-center gap-2 rounded-[18px] bg-[#0B0D14]/70 px-2.5 py-2 font-mono text-[10.5px] uppercase leading-none tracking-[0.08em] text-white/90">
+              <span>Object match</span>
+              <span
+                className={`font-semibold ${
+                  missingAlert ? "text-[#FFB4AE]" : "text-white"
+                }`}
+              >
+                {missingStatus.matchPercent}%
+              </span>
+              <span aria-hidden="true" className="text-white/35">
+                ·
+              </span>
+              <span>{missingAlert ? "Missing" : "In place"}</span>
+            </div>
           ) : null}
 
           {showBlacklistAlert && blacklistAlert ? (
@@ -1013,7 +1173,21 @@ export function CameraCard({
                   ? resultsReady
                     ? "Head Count running"
                     : ""
-                  : activeFeature === "attendance"
+                  : activeFeature === "crowd"
+                    ? resultsReady
+                      ? crowdStatus.alert
+                        ? "Crowd alert — too many people in frame"
+                        : "Crowd Detection running"
+                      : ""
+                    : activeFeature === "missing"
+                      ? liveReady
+                        ? missingStatus.status === "missing"
+                          ? "Object missing"
+                          : missingStatus.status === "watching"
+                            ? "Watching marked object"
+                            : "Missing Object ready"
+                        : ""
+                      : activeFeature === "attendance"
                     ? resultsReady
                       ? "Attendance monitoring active"
                       : ""

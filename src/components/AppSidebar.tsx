@@ -52,6 +52,7 @@ import {
   UserPlus,
   Users,
   UsersFour,
+  UsersThree,
   VideoCamera,
   Waveform,
   Webcam,
@@ -87,6 +88,8 @@ interface AppSidebarProps {
   blacklistAlert: boolean;
   intrusionAlert: boolean;
   staffAlert: boolean;
+  crowdAlert: boolean;
+  missingAlert: boolean;
   cameraMode: CameraMode;
   stats: DemoStats;
   paused: boolean;
@@ -111,6 +114,8 @@ export const FEATURE_ICONS: Record<FeatureId, typeof VideoCamera> = {
   intrusion: ShieldWarning,
   staff: UserMinus,
   attendance: CalendarCheck,
+  crowd: UsersThree,
+  missing: Package,
 };
 
 const PLANNED_ICONS: Record<PlannedIcon, typeof Timer> = {
@@ -121,9 +126,7 @@ const PLANNED_ICONS: Record<PlannedIcon, typeof Timer> = {
   hourglass: HourglassMedium,
   prohibit: Prohibit,
   walk: PersonSimpleWalk,
-  usersFour: UsersFour,
   shoppingBag: ShoppingBag,
-  package: Package,
   identificationCard: IdentificationCard,
   visitors: Users,
   userPlus: UserPlus,
@@ -161,6 +164,8 @@ export function AppSidebar({
   blacklistAlert,
   intrusionAlert,
   staffAlert,
+  crowdAlert,
+  missingAlert,
   cameraMode,
   stats,
   paused,
@@ -188,6 +193,7 @@ export function AppSidebar({
   const activeModelStatus =
     modelStatus[modelIdForFeature(activeFeature, roiModel)];
   const isHealth = activeFeature === "health";
+  const isMissing = activeFeature === "missing";
   const needsModel = activeKind !== null;
   const statsCurrent =
     cameraMode === "live" &&
@@ -199,13 +205,17 @@ export function AppSidebar({
     ? "Processing locally"
     : isHealth
       ? "Monitoring locally"
-      : "Streaming locally";
+      : isMissing
+        ? "Watching locally"
+        : "Streaming locally";
   if (paused) {
     engineStatus = needsModel
       ? "Paused · local processing"
       : isHealth
         ? "Paused · local analysis"
-        : "Paused · local stream";
+        : isMissing
+          ? "Paused · object watch"
+          : "Paused · local stream";
   } else if (cameraMode === "error") {
     engineStatus = "Camera offline";
   } else if (cameraMode === "requesting") {
@@ -223,6 +233,8 @@ export function AppSidebar({
           : healthStatus === "calibrating"
             ? "Calibrating baseline…"
             : "Monitoring locally";
+  } else if (isMissing) {
+    engineStatus = missingAlert ? "Alert · object missing" : "Watching locally";
   } else if (needsModel && statsCurrent && stats.fps > 0) {
     engineStatus = `Processing locally · ${stats.fps} fps`;
   }
@@ -250,7 +262,11 @@ export function AppSidebar({
               ? "Intrusion alert"
               : feature.id === "staff" && staffAlert
                 ? "Staff missing alert"
-                : null;
+                : feature.id === "crowd" && crowdAlert
+                  ? "Crowd alert"
+                  : feature.id === "missing" && missingAlert
+                    ? "Missing object alert"
+                    : null;
 
     return (
       <button

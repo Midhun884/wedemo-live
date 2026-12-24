@@ -10,7 +10,10 @@ import {
   ArrowCounterClockwise,
   Camera,
   Check,
+  Minus,
+  Plus,
   ScanSmiley,
+  Selection,
   Trash,
   UploadSimple,
   User,
@@ -25,12 +28,14 @@ import type {
   CameraMode,
   CaptureRecord,
   CaptureSearchState,
+  CrowdStatus,
   DemoEvent,
   DemoStats,
   EventTone,
   FaceRecognitionStatus,
   HealthState,
   IntrusionAreaAlert,
+  MissingObjectStatus,
   ModelStatus,
   PendingFaceRegistration,
   PersonPresence,
@@ -42,6 +47,7 @@ import type {
   WaiterInfo,
 } from "@/hooks/useVisionDemo";
 import { formatSeconds, type SeatRuleMode } from "@/lib/seat";
+import { CROWD_MAX_LIMIT, CROWD_MIN_LIMIT, CROWD_PRESETS } from "@/lib/crowd";
 import type { RoiRect } from "@/lib/detection";
 import { formatTrackId } from "@/lib/tracker";
 import { RESOLUTION_TIERS, classifyResolution } from "@/lib/resolution";
@@ -66,7 +72,13 @@ function isReady(
   stats: DemoStats,
 ) {
   if (cameraMode !== "live") return false;
-  if (activeFeature === "live" || activeFeature === "health") return true;
+  if (
+    activeFeature === "live" ||
+    activeFeature === "health" ||
+    activeFeature === "missing"
+  ) {
+    return true;
+  }
   return modelStatus === "ready" && stats.feature === activeFeature;
 }
 
@@ -78,7 +90,9 @@ function waitingLabel(
   if (cameraMode === "error") return "Camera unavailable";
   if (cameraMode === "requesting") return "Waiting for camera";
   if (activeFeature === "live") return "Stream starting";
-  if (activeFeature === "health") return "Waiting for camera";
+  if (activeFeature === "health" || activeFeature === "missing") {
+    return "Waiting for camera";
+  }
   if (modelStatus === "loading") return "Loading detection";
   if (modelStatus === "error") return "Detection unavailable";
   return "Analyzing frame";
@@ -121,6 +135,8 @@ export function LiveDetectionsCard({
   registeredPeople,
   attendanceRows,
   streamInfo,
+  crowdStatus,
+  missingStatus,
 }: {
   activeFeature: FeatureId;
   activeMode: ActiveMode;
@@ -143,6 +159,8 @@ export function LiveDetectionsCard({
   registeredPeople: RegisteredPerson[];
   attendanceRows: AttendanceRow[];
   streamInfo: StreamInfo | null;
+  crowdStatus: CrowdStatus;
+  missingStatus: MissingObjectStatus;
 }) {
   if (activeFeature === "live") {
     const ready = isReady(activeFeature, cameraMode, modelStatus, stats);
@@ -460,6 +478,73 @@ export function LiveDetectionsCard({
         </h2>
         <p className="mt-3.5 glass-stat text-[42px] leading-none tabular-nums text-[#0E0E11]">
           {count ?? "—"}
+        </p>
+        <p className="mt-2 text-[13px] leading-[1.45] text-[#62626a]">
+          {summary}
+        </p>
+      </section>
+    );
+  }
+
+  if (activeFeature === "crowd") {
+    const ready = isReady(activeFeature, cameraMode, modelStatus, stats);
+    const count = ready ? crowdStatus.count : null;
+    const alert = ready && crowdStatus.alert;
+    const summary = !ready
+      ? waitingLabel(activeFeature, cameraMode, modelStatus)
+      : alert
+        ? `Crowd alert · more than ${crowdStatus.limit} ${crowdStatus.limit === 1 ? "person" : "people"} in frame`
+        : crowdStatus.count === 0
+          ? `No heads detected · limit ${crowdStatus.limit}`
+          : `${crowdStatus.count} ${crowdStatus.count === 1 ? "person" : "people"} in frame · limit ${crowdStatus.limit}`;
+
+    return (
+      <section aria-label="Crowd now" className={CARD}>
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
+          Crowd now
+        </h2>
+        <p
+          className={`mt-3.5 glass-stat text-[42px] leading-none tabular-nums ${
+            alert ? "text-[#B42318]" : "text-[#0E0E11]"
+          }`}
+        >
+          {count ?? "—"}
+          {ready ? (
+            <span className="ml-1.5 text-[18px] font-medium tracking-normal text-[#8a8a93]">
+              / {crowdStatus.limit} limit
+            </span>
+          ) : null}
+        </p>
+        <p className="mt-2 text-[13px] leading-[1.45] text-[#62626a]">
+          {summary}
+        </p>
+      </section>
+    );
+  }
+
+  if (activeFeature === "missing") {
+    const ready = isReady(activeFeature, cameraMode, modelStatus, stats);
+    const marked = missingStatus.status !== "idle";
+    const missing = missingStatus.status === "missing";
+    const summary = !ready
+      ? waitingLabel(activeFeature, cameraMode, modelStatus)
+      : !marked
+        ? "Keep the camera stable and mark an object to watch"
+        : missing
+          ? "Marked object removed from its box"
+          : `Marked object in place · ${missingStatus.matchPercent}% match`;
+
+    return (
+      <section aria-label="Object watch" className={CARD}>
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
+          Object watch
+        </h2>
+        <p
+          className={`mt-3.5 glass-stat text-[42px] leading-none ${
+            missing ? "text-[#B42318]" : "text-[#0E0E11]"
+          }`}
+        >
+          {!ready ? "—" : !marked ? "Mark" : missing ? "Missing" : "In place"}
         </p>
         <p className="mt-2 text-[13px] leading-[1.45] text-[#62626a]">
           {summary}
@@ -1564,6 +1649,265 @@ export function WaitingCard({
   );
 }
 
+export function CrowdCard({
+  limit,
+  status,
+  cameraMode,
+  paused,
+  onSetLimit,
+}: {
+  limit: number;
+  status: CrowdStatus;
+  cameraMode: CameraMode;
+  paused: boolean;
+  onSetLimit: (limit: number) => void;
+}) {
+  const canSee = cameraMode === "live" && !paused;
+  const alert = canSee && status.alert;
+
+  return (
+    <section aria-label="Crowd limit" className={`${CARD} flex flex-col`}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
+          Crowd limit
+        </h2>
+        <span
+          className={`whitespace-nowrap rounded-full px-2 py-1 text-[11px] font-medium leading-none ${
+            alert
+              ? "bg-[#FDF1EF] text-[#B42318]"
+              : canSee
+                ? "bg-[#F3FBEE] text-[#2D5A24]"
+                : "bg-white/45 text-[#62626a]"
+          }`}
+        >
+          {!canSee ? "Paused" : alert ? "Over limit" : "Within limit"}
+        </span>
+      </div>
+
+      <p
+        className={`mt-3 rounded-[20px] border px-3 py-2.5 text-[13px] leading-[1.5] ${
+          alert
+            ? "border-[#F1C7C2] bg-[#FDF1EF] text-[#8A1F16]"
+            : "border-white/70 bg-white/55 text-[#1D1D21]"
+        }`}
+      >
+        {!canSee
+          ? "Start or resume the feed to count people."
+          : alert
+            ? `Crowd alert — ${status.count} people are in frame, over the limit of ${limit}.`
+            : `${status.count} ${status.count === 1 ? "person" : "people"} in frame. Alert fires above ${limit}.`}
+      </p>
+
+      <div className="mt-3">
+        <span className="text-[12px] font-medium text-[#4C4C53]">
+          Alert when more than
+        </span>
+        <div className="mt-1.5 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onSetLimit(limit - 1)}
+            disabled={limit <= CROWD_MIN_LIMIT}
+            aria-label="Decrease crowd limit"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/80 bg-white/70 text-[#2A2A2F] transition-colors duration-150 hover:bg-white/90 disabled:cursor-default disabled:opacity-40"
+          >
+            <Minus size={14} weight="bold" aria-hidden="true" />
+          </button>
+          <input
+            type="number"
+            min={CROWD_MIN_LIMIT}
+            max={CROWD_MAX_LIMIT}
+            step={1}
+            value={limit}
+            onChange={(event) => onSetLimit(Number(event.target.value))}
+            aria-label="Crowd limit"
+            className="h-9 w-20 rounded-[18px] border border-white/80 bg-white/70 text-center text-[13px] tabular-nums text-[#0E0E11] focus:border-black/20 focus:outline-none focus:ring-2 focus:ring-black/5"
+          />
+          <button
+            type="button"
+            onClick={() => onSetLimit(limit + 1)}
+            disabled={limit >= CROWD_MAX_LIMIT}
+            aria-label="Increase crowd limit"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/80 bg-white/70 text-[#2A2A2F] transition-colors duration-150 hover:bg-white/90 disabled:cursor-default disabled:opacity-40"
+          >
+            <Plus size={14} weight="bold" aria-hidden="true" />
+          </button>
+          <span className="text-[12.5px] text-[#62626a]">people</span>
+        </div>
+
+        <div
+          role="group"
+          aria-label="Crowd limit presets"
+          className="mt-2.5 flex flex-wrap items-center gap-1.5"
+        >
+          {CROWD_PRESETS.map((preset) => {
+            const selected = preset === limit;
+            return (
+              <button
+                key={preset}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => onSetLimit(preset)}
+                className={`inline-flex h-8 min-w-10 items-center justify-center rounded-full border px-3 text-[12.5px] tabular-nums transition-colors duration-150 ${
+                  selected
+                    ? "border-[#0B0B0C] bg-[#0B0B0C] font-medium text-white"
+                    : "border-white/80 bg-white/70 text-[#2A2A2F] hover:bg-white/90"
+                }`}
+              >
+                {preset}
+              </button>
+            );
+          })}
+        </div>
+        <p className="mt-2 text-[12px] leading-relaxed text-[#8a8a93]">
+          The feed turns red and a crowd alert fires as soon as more people than
+          this limit are in frame.
+        </p>
+      </div>
+
+      <div className="mt-3">
+        <div className="flex items-center gap-2 text-[11px] text-[#8a8a93]">
+          <span>Few</span>
+          <span
+            aria-hidden="true"
+            className="h-2 flex-1 rounded-full bg-[linear-gradient(90deg,#2563EB_0%,#22C55E_28%,#FACC15_52%,#F97316_74%,#EF4444_100%)]"
+          />
+          <span>Many people</span>
+        </div>
+        <p className="mt-2 text-[12px] leading-relaxed text-[#8a8a93]">
+          A live heat map overlays the feed, highlighting the places where heads
+          cluster.
+        </p>
+      </div>
+    </section>
+  );
+}
+
+export function MissingObjectCard({
+  status,
+  area,
+  cameraMode,
+  paused,
+  onClear,
+}: {
+  status: MissingObjectStatus;
+  area: RoiRect | null;
+  cameraMode: CameraMode;
+  paused: boolean;
+  onClear: () => void;
+}) {
+  const canSee = cameraMode === "live" && !paused;
+  const marked = area !== null && status.status !== "idle";
+  const missing = status.status === "missing";
+
+  return (
+    <section aria-label="Missing object" className={`${CARD} flex flex-col`}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
+          Missing object
+        </h2>
+        <span
+          className={`whitespace-nowrap rounded-full px-2 py-1 text-[11px] font-medium leading-none ${
+            missing
+              ? "bg-[#FDF1EF] text-[#B42318]"
+              : marked
+                ? "bg-[#F3FBEE] text-[#2D5A24]"
+                : "bg-white/45 text-[#62626a]"
+          }`}
+        >
+          {!marked ? "Not marked" : missing ? "Object missing" : "Watching"}
+        </span>
+      </div>
+
+      <div className="mt-3 rounded-[20px] border border-[#F1E0BC] bg-[#FEF8EA]/80 px-3 py-2.5">
+        <p className="flex items-center gap-1.5 text-[12px] font-semibold leading-none text-[#8A5A12]">
+          <Selection size={14} weight="bold" aria-hidden="true" />
+          Keep the camera stable before marking
+        </p>
+        <ol className="mt-2 list-decimal space-y-1 pl-4 text-[12px] leading-[1.45] text-[#7A5320]">
+          <li>Keep the camera steady — don&apos;t bump or move it.</li>
+          <li>Drag a box around the object on the live feed.</li>
+          <li>Leave the box clear; if the object disappears, an alert fires.</li>
+        </ol>
+      </div>
+
+      {marked ? (
+        <div
+          className={`mt-3 flex items-center gap-2.5 rounded-[20px] border p-2 ${
+            missing
+              ? "border-[#F1C7C2] bg-[#FDF1EF]"
+              : "border-white/70 bg-white/55"
+          }`}
+        >
+          {status.thumbnail ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={status.thumbnail}
+              alt="Reference photo of the marked object"
+              className="h-14 w-14 shrink-0 rounded-[14px] border border-white/70 object-cover"
+            />
+          ) : (
+            <span
+              aria-hidden="true"
+              className="grid h-14 w-14 shrink-0 place-items-center rounded-[14px] border border-white/70 bg-white/70 text-[#8a8a93]"
+            >
+              <Selection size={20} aria-hidden="true" />
+            </span>
+          )}
+          <div className="min-w-0 flex-1">
+            <p
+              className={`text-[12.5px] font-semibold leading-tight ${
+                missing ? "text-[#A1281D]" : "text-[#1D1D21]"
+              }`}
+            >
+              {missing ? "Object missing" : "Marked object"}
+            </p>
+            <p className="mt-1 text-[11.5px] leading-[1.35] text-[#62626a]">
+              {!canSee
+                ? "Start or resume the feed to keep watching."
+                : missing
+                  ? "Removed from the marked box."
+                  : `In place · ${status.matchPercent}% match`}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClear}
+            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-white/80 bg-white/70 px-2.5 text-[11.5px] font-medium text-[#2A2A2F] transition-colors duration-150 hover:bg-white/90"
+          >
+            <Trash size={13} aria-hidden="true" />
+            Clear
+          </button>
+        </div>
+      ) : (
+        <p className="mt-3 text-[13px] leading-[1.55] text-[#62626a]">
+          No object marked yet. Keep the camera stable, then drag a box around
+          the object you want to watch.
+        </p>
+      )}
+
+      {missing && canSee ? (
+        <p
+          role="alert"
+          className="mt-3 flex items-center gap-2 rounded-[18px] border border-[#F1C7C2] bg-[#FDF1EF] px-3 py-2 text-[12.5px] font-medium leading-[1.4] text-[#A1281D]"
+        >
+          <WarningCircle
+            size={15}
+            weight="fill"
+            aria-hidden="true"
+            className="shrink-0"
+          />
+          Object missing from the marked box.
+        </p>
+      ) : null}
+
+      <p className="mt-3 text-[12px] leading-relaxed text-[#8a8a93]">
+        The marked box is compared with its reference photo several times a
+        second. If you move the camera, clear the object and mark it again.
+      </p>
+    </section>
+  );
+}
+
 function PhotoUploadButton({
   label,
   busyLabel,
@@ -2268,6 +2612,8 @@ export function FrameCountCard({
   staffStatus,
   activeRecognitions,
   attendanceRows,
+  crowdStatus,
+  missingStatus,
 }: {
   activeFeature: FeatureId;
   activeMode: ActiveMode;
@@ -2289,6 +2635,8 @@ export function FrameCountCard({
   staffStatus: StaffStatus;
   activeRecognitions: PersonPresence[];
   attendanceRows: AttendanceRow[];
+  crowdStatus: CrowdStatus;
+  missingStatus: MissingObjectStatus;
 }) {
   const ready = isReady(activeFeature, cameraMode, modelStatus, stats);
 
@@ -2574,6 +2922,98 @@ export function FrameCountCard({
             : count
               ? "Each detected head is tracked with a stable ID"
               : "No heads detected yet"}
+        </p>
+      </section>
+    );
+  }
+
+  if (activeFeature === "crowd") {
+    const count = ready ? crowdStatus.count : null;
+    const limit = crowdStatus.limit;
+    const ratio =
+      count !== null ? Math.min(1, count / Math.max(1, limit)) : 0;
+    return (
+      <section aria-label="Crowd level" className={`${CARD} flex flex-col`}>
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
+          Crowd level
+        </h2>
+
+        <p className="mt-4 flex flex-wrap items-baseline gap-x-1.5 glass-stat text-[40px] leading-none tabular-nums text-[#0E0E11]">
+          {count ?? "—"}
+          <span className="text-[18px] font-medium tracking-normal text-[#8a8a93]">
+            / {limit} limit
+          </span>
+        </p>
+
+        <div
+          className="mt-4 h-2 w-full overflow-hidden rounded-full bg-black/10"
+          role="img"
+          aria-label={`${count ?? 0} people in frame, limit ${limit}`}
+        >
+          <div
+            className="h-full origin-left rounded-full transition-transform duration-300 ease-out"
+            style={{
+              backgroundColor: crowdStatus.alert ? "#E5484D" : "#67C23A",
+              transform: `scaleX(${ratio})`,
+            }}
+          />
+        </div>
+
+        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#62626a]">
+          {!ready
+            ? waitingLabel(activeFeature, cameraMode, modelStatus)
+            : crowdStatus.alert
+              ? `Alert · more than ${limit} ${limit === 1 ? "person" : "people"} in frame`
+              : `Heads are counted live · heat map shows where they cluster`}
+        </p>
+      </section>
+    );
+  }
+
+  if (activeFeature === "missing") {
+    const marked = missingStatus.status !== "idle";
+    const missing = missingStatus.status === "missing";
+    const percent = marked ? missingStatus.matchPercent : 0;
+    return (
+      <section aria-label="Object match" className={`${CARD} flex flex-col`}>
+        <h2 className="font-display text-[15px] font-medium leading-none tracking-[-0.01em] text-[#0E0E11]">
+          Object match
+        </h2>
+
+        <p
+          className={`mt-4 glass-stat text-[40px] leading-none tabular-nums ${
+            missing ? "text-[#B42318]" : "text-[#0E0E11]"
+          }`}
+        >
+          {ready && marked ? `${percent}%` : "—"}
+        </p>
+
+        <div
+          className="mt-4 h-2 w-full overflow-hidden rounded-full bg-black/10"
+          role="img"
+          aria-label={
+            marked
+              ? `Marked object match ${percent} percent`
+              : "No object marked"
+          }
+        >
+          <div
+            className="h-full origin-left rounded-full transition-transform duration-300 ease-out"
+            style={{
+              backgroundColor: missing ? "#E5484D" : "#67C23A",
+              transform: `scaleX(${percent / 100})`,
+            }}
+          />
+        </div>
+
+        <p className="mt-2.5 text-[13px] leading-[1.45] text-[#62626a]">
+          {!ready
+            ? waitingLabel(activeFeature, cameraMode, modelStatus)
+            : !marked
+              ? "Keep the camera stable and mark the object to watch"
+              : missing
+                ? "Object missing from the marked box"
+                : "Marked object is in place"}
         </p>
       </section>
     );
@@ -2895,6 +3335,14 @@ export function ActiveModeCard({
     title = "Head detection & count";
     description =
       "Detects every head, gives each one a stable ID and a live timer above it, and lists each head with a snapshot, ID and time in frame on the right.";
+  } else if (activeFeature === "crowd") {
+    title = "Crowd detection";
+    description =
+      "Counts heads in every frame and alerts when more people than the set limit are in frame. A live heat map highlights the places where heads cluster.";
+  } else if (activeFeature === "missing") {
+    title = "Missing object watch";
+    description =
+      "Keep the camera stable and drag a box around the object, then leave the box clear. The moment the object is removed from the marked box, a red alert fires.";
   } else if (activeFeature === "attendance") {
     title = "Attendance";
     description =
@@ -3099,6 +3547,22 @@ export function ModelEngineCard({
       "Head detection",
       statusRow,
       "Head IDs + timers + snapshots",
+      "Runs locally in this browser",
+    ];
+  } else if (activeFeature === "crowd") {
+    const statusRow =
+      latency !== null ? `${latency} ms latency` : "Measuring latency…";
+    rows = [
+      "Head detection",
+      statusRow,
+      "Crowd limit + heat map",
+      "Runs locally in this browser",
+    ];
+  } else if (activeFeature === "missing") {
+    rows = [
+      "View comparison heuristics",
+      "Template match per frame",
+      "Missing object alerts",
       "Runs locally in this browser",
     ];
   } else if (activeFeature === "attendance") {

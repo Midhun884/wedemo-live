@@ -16,6 +16,7 @@ import {
 import {
   detectionCenterInDisplay,
   detectionRectInDisplay,
+  drawMissingObjectOverlay,
   drawScene,
   formatLabel,
   type FaceTrackLabel,
@@ -68,9 +69,27 @@ import {
   addPersonCentroidHeat,
   createHeatGrid,
   decayHeat,
+  fillCrowdHeat,
   paintHeatmapOverlay,
 } from "@/lib/heatmap";
 import { createHeadSession, type HeadSession } from "@/lib/headDetector";
+import {
+  CROWD_DEFAULT_LIMIT,
+  clampCrowdLimit,
+  crowdAlertText,
+} from "@/lib/crowd";
+import {
+  MIN_MISSING_SIZE,
+  MISSING_OBJECT_GRACE_MS,
+  MISSING_OBJECT_INTERVAL_MS,
+  OBJECT_ALERT_DIFF,
+  OBJECT_RESTORE_DIFF,
+  captureObjectReference,
+  objectMatchPercent,
+  objectPatchDifference,
+  sampleObjectPatch,
+  type ObjectPatch,
+} from "@/lib/missingObject";
 import { formatSeconds, type SeatRuleMode } from "@/lib/seat";
 import {
   BotSortTracker,
@@ -351,9 +370,35 @@ interface HeadResult {
   latency: number;
 }
 
+export interface CrowdStatus {
+  count: number;
+  limit: number;
+  alert: boolean;
+}
+
+export interface MissingObjectStatus {
+  status: "idle" | "watching" | "missing";
+  matchPercent: number;
+  thumbnail: string | null;
+}
+
+interface MissingRuntime {
+  reference: ObjectPatch | null;
+  thumbnail: string | null;
+  matchPercent: number;
+  alert: boolean;
+  missingSinceMs: number | null;
+}
+
+const EMPTY_MISSING_STATUS: MissingObjectStatus = {
+  status: "idle",
+  matchPercent: 100,
+  thumbnail: null,
+};
+
 /** Features whose detections come from the ONNX head detector. */
 function usesHeadDetector(feature: FeatureId): boolean {
-  return feature === "waiting" || feature === "headcount";
+  return feature === "waiting" || feature === "headcount" || feature === "crowd";
 }
 
 export type HealthStatus = "calibrating" | HealthRawStatus;
@@ -542,6 +587,20 @@ export interface VisionDemoController {
 
   waiters: WaiterInfo[];
 
+  crowdLimit: number;
+  setCrowdLimit: (limit: number) => void;
+  crowdStatus: CrowdStatus;
+
+  missingArea: RoiRect | null;
+  missingStatus: MissingObjectStatus;
+  missingDrawing: boolean;
+  toggleMissingDrawing: () => void;
+  clearMissingObject: () => void;
+  beginMissingDraft: (x: number, y: number) => void;
+  updateMissingDraft: (x: number, y: number) => void;
+  endMissingDraft: () => void;
+  cancelMissingDraft: () => void;
+
   intrusionAreas: RoiPolygon[];
   removeIntrusionArea: (id: number) => void;
   intrusionAlerts: IntrusionAreaAlert[];
@@ -634,6 +693,18 @@ export function useVisionDemo(): VisionDemoController {
   const [seatDrawing, setSeatDrawingState] = useState(true);
 
   const [waiters, setWaiters] = useState<WaiterInfo[]>([]);
+
+  const [crowdLimit, setCrowdLimitState] = useState(CROWD_DEFAULT_LIMIT);
+  const [crowdStatus, setCrowdStatus] = useState<CrowdStatus>({
+    count: 0,
+    limit: CROWD_DEFAULT_LIMIT,
+    alert: false,
+  });
+
+  const [missingArea, setMissingArea] = useState<RoiRect | null>(null);
+  const [missingStatus, setMissingStatus] =
+    useState<MissingObjectStatus>(EMPTY_MISSING_STATUS);
+  const [missingDrawing, setMissingDrawingState] = useState(true);
 
   const [cameraMode, setCameraMode] = useState<CameraMode>("requesting");
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -749,6 +820,24 @@ export function useVisionDemo(): VisionDemoController {
   const headSeqRef = useRef(0);
   const headEpochRef = useRef(0);
 
+  const crowdLimitRef = useRef(CROWD_DEFAULT_LIMIT);
+  const crowdAlertRef = useRef(false);
+  const crowdCountRef = useRef(0);
+  const crowdHeatGridRef = useRef<Float32Array>(createHeatGrid());
+
+  const missingAreaRef = useRef<RoiRect | null>(null);
+  const missingDrawingRef = useRef(true);
+  const missingDraftRef = useRef<RoiRect | null>(null);
+  const missingDraftStartRef = useRef<{ x: number; y: number } | null>(null);
+  const nextMissingIdRef = useRef(1);
+  const missingRuntimeRef = useRef<MissingRuntime>({
+    reference: null,
+    thumbnail: null,
+    matchPercent: 100,
+    alert: false,
+    missingSinceMs: null,
+  });
+
   const streamRef = useRef<MediaStream | null>(null);
   const cameraAttemptRef = useRef(0);
   const cameraPromptTimerRef = useRef<number | null>(null);
@@ -835,6 +924,65 @@ export function useVisionDemo(): VisionDemoController {
     waitRuntimeRef.current.clear();
     waitTimeRef.current = 0;
     setWaiters([]);
+  }, []);
+
+  const publishCrowdStatus = useCallback((count: number, alert: boolean) => {
+    const limit = crowdLimitRef.current;
+    setCrowdStatus((previous) =>
+      previous.count === count &&
+      previous.limit === limit &&
+      previous.alert === alert
+        ? previous
+        : { count, limit, alert },
+    );
+  }, []);
+
+  const resetCrowd = useCallback(() => {
+    crowdAlertRef.current = false;
+    crowdCountRef.current = 0;
+    crowdHeatGridRef.current.fill(0);
+    publishCrowdStatus(0, false);
+  }, [publishCrowdStatus]);
+
+  const publishMissingStatus = useCallback(() => {
+    const area = missingAreaRef.current;
+    const runtime = missingRuntimeRef.current;
+    if (!area || !runtime.reference) {
+      setMissingStatus(EMPTY_MISSING_STATUS);
+      return;
+    }
+    setMissingStatus({
+      status: runtime.alert ? "missing" : "watching",
+      matchPercent: runtime.matchPercent,
+      thumbnail: runtime.thumbnail,
+    });
+  }, []);
+
+  /** Keep the marked box and reference, but re-arm the watch from scratch. */
+  const resetMissingRuntime = useCallback(() => {
+    const runtime = missingRuntimeRef.current;
+    runtime.alert = false;
+    runtime.missingSinceMs = null;
+    runtime.matchPercent = 100;
+    publishMissingStatus();
+  }, [publishMissingStatus]);
+
+  /** Drop the marked object, reference and draft completely. */
+  const clearMissingState = useCallback(() => {
+    missingAreaRef.current = null;
+    missingDraftRef.current = null;
+    missingDraftStartRef.current = null;
+    missingRuntimeRef.current = {
+      reference: null,
+      thumbnail: null,
+      matchPercent: 100,
+      alert: false,
+      missingSinceMs: null,
+    };
+    missingDrawingRef.current = true;
+    setMissingDrawingState(true);
+    setMissingArea(null);
+    setMissingStatus(EMPTY_MISSING_STATUS);
   }, []);
 
   const publishAttendance = useCallback(() => {
@@ -960,6 +1108,8 @@ export function useVisionDemo(): VisionDemoController {
     heatTimeRef.current = 0;
     resetSeatRuntime();
     resetWaiting();
+    resetCrowd();
+    resetMissingRuntime();
     headResultRef.current = null;
     headEpochRef.current += 1;
     intrusionRuntimeRef.current.clear();
@@ -975,6 +1125,8 @@ export function useVisionDemo(): VisionDemoController {
   }, [
     clearFaceTracking,
     publishStaffStatus,
+    resetCrowd,
+    resetMissingRuntime,
     resetPolygonDraft,
     resetSeatRuntime,
     resetStaffTimer,
@@ -1012,6 +1164,8 @@ export function useVisionDemo(): VisionDemoController {
     heatTimeRef.current = 0;
     resetSeatRuntime();
     resetWaiting();
+    resetCrowd();
+    clearMissingState();
     headResultRef.current = null;
     headEpochRef.current += 1;
     intrusionRuntimeRef.current.clear();
@@ -1026,7 +1180,9 @@ export function useVisionDemo(): VisionDemoController {
     setStats(EMPTY_STATS);
   }, [
     clearFaceTracking,
+    clearMissingState,
     publishStaffStatus,
+    resetCrowd,
     resetPolygonDraft,
     resetSeatRuntime,
     resetStaffTimer,
@@ -1180,6 +1336,8 @@ export function useVisionDemo(): VisionDemoController {
         faceApiEpochRef.current += 1;
         resetSeatRuntime();
         resetWaiting();
+        resetCrowd();
+        resetMissingRuntime();
         intrusionRuntimeRef.current.clear();
         intrusionTickRef.current = 0;
         setIntrusionAlerts([]);
@@ -1197,6 +1355,8 @@ export function useVisionDemo(): VisionDemoController {
     closeAttendanceSessions,
     publishStaffStatus,
     pushEvents,
+    resetCrowd,
+    resetMissingRuntime,
     resetSeatRuntime,
     resetStaffTimer,
     resetWaiting,
@@ -1254,6 +1414,16 @@ export function useVisionDemo(): VisionDemoController {
         setHealth(EMPTY_HEALTH);
       }
 
+      if (feature === "missing") {
+        // Marking is the entry step; an existing marked object can be re-marked
+        // from the toolbar above the feed.
+        const nextDrawing = missingAreaRef.current === null;
+        missingDrawingRef.current = nextDrawing;
+        setMissingDrawingState(nextDrawing);
+      }
+      missingDraftRef.current = null;
+      missingDraftStartRef.current = null;
+
       const text =
         feature === "live"
           ? "Live Feed enabled"
@@ -1269,7 +1439,11 @@ export function useVisionDemo(): VisionDemoController {
                     ? "Person Waiting enabled"
                     : feature === "headcount"
                       ? "Head Count enabled"
-                      : feature === "deepsort"
+                      : feature === "crowd"
+                        ? "Crowd Detection enabled"
+                        : feature === "missing"
+                          ? "Missing Object enabled"
+                          : feature === "deepsort"
                         ? "DeepSORT Tracking enabled"
                         : feature === "blacklist"
                           ? "Blacklist enabled"
@@ -1590,6 +1764,140 @@ export function useVisionDemo(): VisionDemoController {
     },
     [resetSeatRuntime],
   );
+
+  const setCrowdLimit = useCallback(
+    (limit: number) => {
+      const next = clampCrowdLimit(limit);
+      if (next === crowdLimitRef.current) return;
+      crowdLimitRef.current = next;
+      setCrowdLimitState(next);
+      const count = crowdCountRef.current;
+      const alert = count > next;
+      // The next head result also fires the alert / cleared event when the
+      // limit changes the state; update the published status right away.
+      setCrowdStatus((previous) => ({ ...previous, limit: next, alert }));
+      paintRef.current();
+      pushEvents([{ tone: "amber", text: `Crowd limit set to ${next}` }]);
+    },
+    [pushEvents],
+  );
+
+  const toggleMissingDrawing = useCallback(() => {
+    const next = !missingDrawingRef.current;
+    missingDrawingRef.current = next;
+    setMissingDrawingState(next);
+    if (!next) {
+      missingDraftRef.current = null;
+      missingDraftStartRef.current = null;
+      paintRef.current();
+    }
+  }, []);
+
+  const beginMissingDraft = useCallback((x: number, y: number) => {
+    if (
+      activeFeatureRef.current !== "missing" ||
+      !missingDrawingRef.current ||
+      cameraModeRef.current !== "live"
+    ) {
+      return;
+    }
+    const sx = clamp01(x);
+    const sy = clamp01(y);
+    missingDraftStartRef.current = { x: sx, y: sy };
+    missingDraftRef.current = { id: 0, x: sx, y: sy, w: 0, h: 0 };
+    paintRef.current();
+  }, []);
+
+  const updateMissingDraft = useCallback((x: number, y: number) => {
+    const start = missingDraftStartRef.current;
+    if (!start || !missingDraftRef.current) return;
+    const cx = clamp01(x);
+    const cy = clamp01(y);
+    missingDraftRef.current = {
+      id: 0,
+      x: Math.min(start.x, cx),
+      y: Math.min(start.y, cy),
+      w: Math.abs(cx - start.x),
+      h: Math.abs(cy - start.y),
+    };
+    paintRef.current();
+  }, []);
+
+  const endMissingDraft = useCallback(() => {
+    const draft = missingDraftRef.current;
+    if (!draft) return;
+    missingDraftRef.current = null;
+    missingDraftStartRef.current = null;
+
+    if (draft.w < MIN_MISSING_SIZE || draft.h < MIN_MISSING_SIZE) {
+      paintRef.current();
+      pushEvents([
+        { tone: "amber", text: "Box too small — drag around the whole object" },
+      ]);
+      return;
+    }
+
+    const video = videoRef.current;
+    const size = canvasSizeRef.current;
+    const reference =
+      video && size.width > 0 && size.height > 0
+        ? captureObjectReference(
+            video,
+            draft,
+            size.width,
+            size.height,
+            mirrorCameraRef.current,
+          )
+        : null;
+    if (!reference) {
+      paintRef.current();
+      pushEvents([
+        { tone: "amber", text: "Camera frame not ready — try marking again" },
+      ]);
+      return;
+    }
+
+    const id = nextMissingIdRef.current;
+    nextMissingIdRef.current += 1;
+    const area: RoiRect = {
+      id,
+      x: draft.x,
+      y: draft.y,
+      w: draft.w,
+      h: draft.h,
+    };
+    missingAreaRef.current = area;
+    missingRuntimeRef.current = {
+      reference: reference.patch,
+      thumbnail: reference.thumbnail,
+      matchPercent: 100,
+      alert: false,
+      missingSinceMs: null,
+    };
+    setMissingArea(area);
+    setMissingStatus({
+      status: "watching",
+      matchPercent: 100,
+      thumbnail: reference.thumbnail,
+    });
+    missingDrawingRef.current = false;
+    setMissingDrawingState(false);
+    paintRef.current();
+    pushEvents([{ tone: "green", text: "Object marked · watching marked box" }]);
+  }, [pushEvents]);
+
+  const cancelMissingDraft = useCallback(() => {
+    missingDraftRef.current = null;
+    missingDraftStartRef.current = null;
+    paintRef.current();
+  }, []);
+
+  const clearMissingObject = useCallback(() => {
+    if (!missingAreaRef.current) return;
+    clearMissingState();
+    paintRef.current();
+    pushEvents([{ tone: "amber", text: "Marked object cleared" }]);
+  }, [clearMissingState, pushEvents]);
 
   const resetHealthBaseline = useCallback(() => {
     healthPendingBaselineRef.current = true;
@@ -2908,7 +3216,7 @@ export function useVisionDemo(): VisionDemoController {
       }
 
       let waitOverlay: WaitOverlay | null = null;
-      if (usesHeadDetector(feature)) {
+      if (usesHeadDetector(feature) && feature !== "crowd") {
         const timers: WaitOverlay["timers"] = {};
         for (const runtime of waitRuntimeRef.current.values()) {
           timers[runtime.trackId] = {
@@ -2918,6 +3226,22 @@ export function useVisionDemo(): VisionDemoController {
         }
         waitOverlay = { timers };
       }
+
+      const crowdHeatUnderlay =
+        feature === "crowd"
+          ? (
+              underlayContext: CanvasRenderingContext2D,
+              width: number,
+              height: number,
+            ) => {
+              paintHeatmapOverlay(
+                underlayContext,
+                width,
+                height,
+                crowdHeatGridRef.current,
+              );
+            }
+          : null;
 
       let polygonOverlay: PolygonOverlay | null = null;
       if (feature === "intrusion") {
@@ -2970,6 +3294,7 @@ export function useVisionDemo(): VisionDemoController {
         seatOverlay,
         waitOverlay,
         polygonOverlay,
+        crowdHeatUnderlay,
       );
 
       if (activeFeatureRef.current === "heatmap") {
@@ -2978,6 +3303,17 @@ export function useVisionDemo(): VisionDemoController {
           size.width,
           size.height,
           heatGridRef.current,
+        );
+      }
+
+      if (activeFeatureRef.current === "missing") {
+        drawMissingObjectOverlay(
+          context,
+          size.width,
+          size.height,
+          missingAreaRef.current,
+          missingDraftRef.current,
+          missingRuntimeRef.current.alert,
         );
       }
 
@@ -3076,6 +3412,7 @@ export function useVisionDemo(): VisionDemoController {
     let lastTimestamp = 0;
     let lastStatsAt = 0;
     let lastHealthAt = 0;
+    let lastMissingAt = 0;
     let framesInWindow = 0;
     let windowStart = performance.now();
     let currentFps = 0;
@@ -3452,6 +3789,108 @@ export function useVisionDemo(): VisionDemoController {
       if (changed) publishWaiters();
     };
 
+    const updateCrowd = (
+      tracked: TrackedDetection[],
+      video: HTMLVideoElement,
+    ) => {
+      const count = tracked.length;
+      const limit = crowdLimitRef.current;
+      const alert = count > limit;
+
+      // Rebuild the crowd density heat map fresh from the current head
+      // positions on every head result, so clusters light up where people are.
+      const size = canvasSizeRef.current;
+      const points: Array<{ x: number; y: number }> = [];
+      if (size.width > 0 && size.height > 0) {
+        for (const detection of tracked) {
+          const bbox = detection.boundingBox;
+          if (!bbox) continue;
+          const center = detectionCenterInDisplay(
+            bbox,
+            size.width,
+            size.height,
+            video.videoWidth,
+            video.videoHeight,
+            mirrorCameraRef.current,
+          );
+          points.push({ x: center.x, y: center.y });
+        }
+      }
+      fillCrowdHeat(crowdHeatGridRef.current, points);
+
+      crowdCountRef.current = count;
+      if (alert !== crowdAlertRef.current) {
+        crowdAlertRef.current = alert;
+        pushEvents([
+          alert
+            ? { tone: "red", text: crowdAlertText(count, limit) }
+            : { tone: "green", text: `Crowd cleared · ${count} in frame` },
+        ]);
+      }
+      publishCrowdStatus(count, alert);
+    };
+
+    const runMissingObjectCheck = (
+      video: HTMLVideoElement,
+      nowMs: number,
+    ) => {
+      const area = missingAreaRef.current;
+      const runtime = missingRuntimeRef.current;
+      const size = canvasSizeRef.current;
+      if (!area || !runtime.reference || size.width <= 0 || size.height <= 0) {
+        return;
+      }
+      const current = sampleObjectPatch(
+        video,
+        area,
+        size.width,
+        size.height,
+        mirrorCameraRef.current,
+      );
+      if (!current) return;
+
+      const diff = objectPatchDifference(runtime.reference, current);
+      const percent = objectMatchPercent(diff);
+      let statusChanged = false;
+
+      if (runtime.alert) {
+        if (diff <= OBJECT_RESTORE_DIFF) {
+          runtime.alert = false;
+          runtime.missingSinceMs = null;
+          runtime.matchPercent = percent;
+          statusChanged = true;
+          pushEvents([
+            {
+              tone: "green",
+              text: "Object back in place · Marked object detected again",
+            },
+          ]);
+        }
+      } else if (diff >= OBJECT_ALERT_DIFF) {
+        if (runtime.missingSinceMs === null) runtime.missingSinceMs = nowMs;
+        if (nowMs - runtime.missingSinceMs >= MISSING_OBJECT_GRACE_MS) {
+          runtime.alert = true;
+          runtime.missingSinceMs = null;
+          runtime.matchPercent = percent;
+          statusChanged = true;
+          pushEvents([
+            {
+              tone: "red",
+              text: "Object missing · Marked object removed from view",
+            },
+          ]);
+        }
+      } else {
+        runtime.missingSinceMs = null;
+      }
+
+      if (statusChanged || Math.abs(percent - runtime.matchPercent) >= 2) {
+        runtime.matchPercent = percent;
+        publishMissingStatus();
+      }
+      paintRef.current();
+    };
+
     const runIntrusion = (
       tracked: TrackedDetection[],
       video: HTMLVideoElement,
@@ -3727,6 +4166,15 @@ export function useVisionDemo(): VisionDemoController {
         return;
       }
 
+      // Missing Object needs no ML model: it compares the marked box with its
+      // captured reference patch several times a second.
+      if (feature === "missing") {
+        if (now - lastMissingAt < MISSING_OBJECT_INTERVAL_MS) return;
+        lastMissingAt = now;
+        runMissingObjectCheck(video, now);
+        return;
+      }
+
       const roiModelNow = roiModelRef.current;
       const kind = kindForFeature(feature, roiModelNow);
       if (!kind) return;
@@ -3798,8 +4246,8 @@ export function useVisionDemo(): VisionDemoController {
         targets = tracked;
         newTrackEvents = collectNewTrackEvents(tracked);
       } else if (usesHeadDetector(feature)) {
-        // Person Waiting and Head Count use head detections and give every
-        // head a stable track ID.
+        // Person Waiting, Head Count and Crowd Detection use head detections
+        // and give every head a stable track ID.
         const tracked = getTracker().update(allDetections, now / 1000);
         targets = tracked;
         newTrackEvents = collectNewTrackEvents(tracked);
@@ -3918,7 +4366,11 @@ export function useVisionDemo(): VisionDemoController {
         };
         paintRef.current();
       } else if (usesHeadDetector(feature)) {
-        updateWaiting(targets as TrackedDetection[], video, now);
+        if (feature === "crowd") {
+          updateCrowd(targets as TrackedDetection[], video);
+        } else {
+          updateWaiting(targets as TrackedDetection[], video, now);
+        }
         lastSceneRef.current = {
           feature: "object",
           mode: "detect",
@@ -4178,7 +4630,7 @@ export function useVisionDemo(): VisionDemoController {
         const nextStats = buildStats(feature, kind, targets, latency, currentFps);
         setStats(nextStats);
         if (feature === "seat") publishSeatStatuses();
-        if (usesHeadDetector(feature)) publishWaiters();
+        if (usesHeadDetector(feature) && feature !== "crowd") publishWaiters();
         if (feature === "intrusion") publishIntrusionAlerts();
         if (feature === "staff") publishStaffStatus();
         if (feature === "attendance") publishAttendance();
@@ -4286,7 +4738,9 @@ export function useVisionDemo(): VisionDemoController {
   }, [
     applyCaptureSearch,
     publishAttendance,
+    publishCrowdStatus,
     publishIntrusionAlerts,
+    publishMissingStatus,
     publishSeatStatuses,
     publishStaffStatus,
     publishWaiters,
@@ -4355,6 +4809,18 @@ export function useVisionDemo(): VisionDemoController {
     endSeatDraft,
     cancelSeatDraft,
     waiters,
+    crowdLimit,
+    setCrowdLimit,
+    crowdStatus,
+    missingArea,
+    missingStatus,
+    missingDrawing,
+    toggleMissingDrawing,
+    clearMissingObject,
+    beginMissingDraft,
+    updateMissingDraft,
+    endMissingDraft,
+    cancelMissingDraft,
     intrusionAreas,
     removeIntrusionArea,
     intrusionAlerts,

@@ -1161,6 +1161,65 @@ function drawPolygonOverlay(
   context.restore();
 }
 
+/**
+ * Marked-object box for Missing Object: amber dashed draft while dragging,
+ * green while watching and red with a "Object missing" label on alert.
+ */
+export function drawMissingObjectOverlay(
+  context: CanvasRenderingContext2D,
+  canvasWidth: number,
+  canvasHeight: number,
+  area: RoiRect | null,
+  draft: RoiRect | null,
+  alert: boolean,
+) {
+  if (draft) {
+    const x = draft.x * canvasWidth;
+    const y = draft.y * canvasHeight;
+    const w = draft.w * canvasWidth;
+    const h = draft.h * canvasHeight;
+    context.save();
+    roundedRectPath(context, x, y, w, h, 12);
+    context.fillStyle = "rgba(245, 158, 11, 0.14)";
+    context.fill();
+    context.strokeStyle = SEAT_AMBER;
+    context.globalAlpha = 0.88;
+    context.lineWidth = 2;
+    context.setLineDash([5, 4]);
+    context.stroke();
+    context.restore();
+  }
+
+  if (area) {
+    const x = area.x * canvasWidth;
+    const y = area.y * canvasHeight;
+    const w = area.w * canvasWidth;
+    const h = area.h * canvasHeight;
+    context.save();
+    roundedRectPath(context, x, y, w, h, 12);
+    context.fillStyle = alert
+      ? "rgba(229, 72, 77, 0.14)"
+      : "rgba(107, 198, 59, 0.09)";
+    context.fill();
+    context.strokeStyle = alert ? SEAT_ALERT_RED : BOX_GREEN;
+    context.lineWidth = alert ? 2.5 : 2;
+    context.lineJoin = "round";
+    context.setLineDash(alert ? [10, 5] : [8, 5]);
+    context.stroke();
+    context.restore();
+
+    drawLabel(
+      context,
+      alert ? "Object missing" : "Watching object",
+      x,
+      y,
+      canvasWidth,
+      canvasHeight,
+      alert ? "red" : "green",
+    );
+  }
+}
+
 export function drawScene(
   context: CanvasRenderingContext2D,
   canvasWidth: number,
@@ -1171,6 +1230,9 @@ export function drawScene(
   seatOverlay: SeatOverlay | null = null,
   waitOverlay: WaitOverlay | null = null,
   polygonOverlay: PolygonOverlay | null = null,
+  paintUnderlay:
+    | ((context: CanvasRenderingContext2D, width: number, height: number) => void)
+    | null = null,
 ) {
   context.clearRect(0, 0, canvasWidth, canvasHeight);
   if (!scene || scene.sourceWidth <= 0 || scene.sourceHeight <= 0) return;
@@ -1186,6 +1248,14 @@ export function drawScene(
     if (!video || video.readyState < 2) return;
     drawProcessedFrame(context, canvasWidth, canvasHeight, map, scene, video);
     return;
+  }
+
+  // Optional underlay (e.g. the crowd density heat map) sits over the video
+  // but under boxes and labels so heads stay readable.
+  if (paintUnderlay) {
+    context.save();
+    paintUnderlay(context, canvasWidth, canvasHeight);
+    context.restore();
   }
 
   // ROI, polygon and seat frames sit under the detection labels so boxes stay readable.

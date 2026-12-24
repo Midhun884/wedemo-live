@@ -196,14 +196,35 @@ Both sections detect **heads** with the `tinylens/head-detector-small` int8 ONNX
 - Cards: **Head count** (total detected), **Heads in frame**, **Active mode** and **Processing** rows for head detection, IDs, timers and snapshots.
 - Events: `Head tracked · ID 01`, `Head left · ID 01 after 0:42`.
 
+**Crowd Detection**
+
+Crowd Detection uses the same ONNX head detector and tracker:
+
+- Every tracked head gets a green box and `Head · ID 01` label; the live count is the number of heads currently in frame.
+- **Crowd limit:** set in the **Crowd limit** card with − / +, a number input (1–50) or preset pills `3`, `5`, `10`, `20`. Default is **3**, so the alert fires as soon as more than 3 people are in frame. Changing the limit immediately re-evaluates the alert.
+- **Crowd alert:** when `count > limit`, the feed turns red-tinted, a red banner reads `Crowd alert · N people in frame · Limit L`, the sidebar item gets a red dot, the **Crowd now** and **Crowd level** cards turn red, and a red event `Crowd alert · N people in frame · Limit L` is logged. When the count falls back within the limit, `Crowd cleared · N in frame` is logged.
+- **Crowd heat map:** on every head result the crowd density grid is rebuilt from the current head positions and painted over the feed under the boxes — a single head shows as an orange spot, overlapping heads build through red to white, so clusters where many people gather stand out. A `Few → Many people · Heat map` legend sits bottom-left on the feed and the ramp is repeated in the **Crowd limit** card.
+- Cards: **Crowd now** (count / limit), **Crowd limit** (controls, status, legend), **Crowd level** (count vs limit bar), **Active mode** and **Processing** rows for head detection, crowd limit and heat map.
+
+### Missing Object
+
+A model-free object watch built on template matching, listed under **Detections**:
+
+1. Keep the camera **stable** before marking — the feed and the **Missing object** card instruct you: `Keep the camera stable · Drag a box around the object to watch`. Do not bump, move or re-aim the camera.
+2. Drag a box around the object on the feed (drag mode is on by default). On release the box is captured as a reference patch (32×32 zero-mean luminance) plus a small reference photo. Boxes that are too small are rejected; marking again replaces the previous object. Use **Done drawing** / **Re-mark object** and **Clear** above the feed, or **Clear** in the card.
+3. While watching, the marked box is drawn green (`Watching object`) and compared with its reference about six times a second. The patch difference is mostly structural, so lighting changes alone do not trigger the alert.
+4. The moment the object is removed from the marked box (difference above 0.12 sustained for 0.55 s), the box turns red (`Object missing`), the feed turns red-tinted with `Object missing · Removed from the marked box`, the sidebar item gets a red dot, the **Object watch**, **Object match** and **Missing object** cards show the alert, and a red event `Object missing · Marked object removed from view` is logged.
+5. When the object returns (difference back under 0.075), the alert clears with `Object back in place · Marked object detected again`.
+6. Cards: **Object watch**, **Object match** (match % and bar), **Missing object** (stable-camera instructions, reference photo, clear button), **Active mode** and **Processing** rows for template matching. If you move the camera, clear and mark the object again so the reference stays accurate.
+
 ### Dashboard cards
 
 - **Live detections / Live stream / Camera health / Live heat map** — count and breakdown for detection sections, a stream summary for Live Feed, the current Normal / Covered / Moved state for Camera Health, or the number of people feeding the heat map.
 - **Recent events** — a live log of detections, tracked IDs, face registration/recognition, ROI changes, heat resets, cover/movement alerts, feature switches, mode changes, and pause/resume actions.
-- **Stream quality / Health score / People count / Face count / Recognized people / People in frame / Seat occupancy / Time rule / Waiting now / Longest wait / Head count / Heads in frame / Blacklist watch / Faces in frame / Live tracked faces / Captures stored / Photo match results / Currently inside / Average presence / Intrusion alerts / Monitored areas / Staff coverage / Time without staff** — adapts to the active section. Attendance shows the number of people currently inside out of the roster and the average presence percentage. Face Recognition shows the number of recognized people out of the faces in frame, plus names and accuracy. For Live Feed it shows the real camera resolution (for example `720p`); for Camera Health it shows a 0–100 health score; for Seat Occupancy it shows occupied / total seats and the seconds rule; for Person Waiting / Head Count it shows wait timers, snapshots and counts; for Blacklist it counts blacklisted matches and faces in frame; for DeepSORT Tracking it shows tracked faces, stored captures and matches for an uploaded photo; for Intrusion it shows active intruders and marked areas; for Staff Missing it shows coverage state and time without staff.
+- **Stream quality / Health score / People count / Face count / Recognized people / People in frame / Seat occupancy / Time rule / Waiting now / Longest wait / Head count / Heads in frame / Blacklist watch / Faces in frame / Live tracked faces / Captures stored / Photo match results / Currently inside / Average presence / Intrusion alerts / Monitored areas / Staff coverage / Time without staff** — adapts to the active section. Attendance shows the number of people currently inside out of the roster and the average presence percentage. Face Recognition shows the number of recognized people out of the faces in frame, plus names and accuracy. For Live Feed it shows the real camera resolution (for example `720p`); for Camera Health it shows a 0–100 health score; for Seat Occupancy it shows occupied / total seats and the seconds rule; for Person Waiting / Head Count it shows wait timers, snapshots and counts; for Blacklist it counts blacklisted matches and faces in frame; for DeepSORT Tracking it shows tracked faces, stored captures and matches for an uploaded photo; for Intrusion it shows active intruders and marked areas; for Staff Missing it shows coverage state and time without staff; for Crowd Detection it shows the count against the limit with a three-way alert bar; for Missing Object it shows the live match percentage of the marked box.
 - **Active mode / Camera health** — describes the selected feed mode in plain language, or the camera-health state with a Reset baseline action. Heat Map also shows the ramp legend and a Reset heat action. Seat Occupancy describes the active seat rule.
-- **Classes** (Object Detection), **Regions** (ROI Detection), **People** (Face Recognition), **Blacklist**, **Captured faces** (DeepSORT Tracking), **Attendance** and **Attendance chart** (Attendance), **Seats** (Seat Occupancy), **People waiting** (Person Waiting), **Heads in frame** (Head Count), **Intrusion areas** (Intrusion) and **Designated area** (Staff Missing) — contextual cards in the right column under Recent events, with photos for people, blacklist entries, captured faces and attendance rows/charts.
-- **Processing** — local processing summary, measured latency, stable ID tracking row for object sections, head detection rows for Person Waiting / Head Count, face matching rows for Blacklist, capture/search rows for DeepSORT Tracking, area checks for Intrusion / Staff Missing, and heuristic analysis row for Camera Health.
+- **Classes** (Object Detection), **Regions** (ROI Detection), **People** (Face Recognition), **Blacklist**, **Captured faces** (DeepSORT Tracking), **Attendance** and **Attendance chart** (Attendance), **Seats** (Seat Occupancy), **People waiting** (Person Waiting), **Heads in frame** (Head Count), **Crowd limit** (Crowd Detection), **Missing object** (Missing Object), **Intrusion areas** (Intrusion) and **Designated area** (Staff Missing) — contextual cards in the right column under Recent events, with photos for people, blacklist entries, captured faces and attendance rows/charts.
+- **Processing** — local processing summary, measured latency, stable ID tracking row for object sections, head detection rows for Person Waiting / Head Count / Crowd Detection, face matching rows for Blacklist, capture/search rows for DeepSORT Tracking, area checks for Intrusion / Staff Missing, template matching for Missing Object, and heuristic analysis rows for Camera Health / Missing Object.
 - **Local processing** — Pause / Resume feed, local frame rate, and Collapse sidebar.
 
 ### Other controls
@@ -215,10 +236,10 @@ Both sections detect **heads** with the `tinylens/head-detector-small` int8 ONNX
 
 ## Planned capabilities
 
-The left rail lists the remaining capabilities under **Later** (with a live count badge). They are visibly disabled and are not wired to detection yet. The list mirrors the full **JEZT Eye Pro v2** feature catalogue at `https://jezt.in/products/jezt-eye-pro-v2` (34 AI-powered features plus the additional solutions and monitoring assistant), minus the ones already working in this demo (Live Feed, Person Waiting, Seat Occupancy, Intrusion, Staff Missing, Attendance, DeepSORT Tracking, Heat Map, Face Detection, Head Count, Camera Health):
+The left rail lists the remaining capabilities under **Later** (with a live count badge). They are visibly disabled and are not wired to detection yet. The list mirrors the full **JEZT Eye Pro v2** feature catalogue at `https://jezt.in/products/jezt-eye-pro-v2` (34 AI-powered features plus the additional solutions and monitoring assistant), minus the ones already working in this demo (Live Feed, Person Waiting, Seat Occupancy, Crowd Detection / Multiple-Person, Missing Object, Intrusion, Staff Missing, Attendance, DeepSORT Tracking, Heat Map, Face Detection, Head Count, Camera Health). 33 capabilities remain under Later:
 
 - **Queue & Service** — Queue Management, Interaction Detection, Visitor Waiting Detection
-- **Security** — Unattended Object Detection, Overstay Detection, Unauthorised Person Detection & Tracking, Loitering Detection, Multiple-Person Detection, Shoplifting Activity Detection, Missing Object Detection, Visitor Management & Unknown-Person Alerts
+- **Security** — Unattended Object Detection, Overstay Detection, Unauthorised Person Detection & Tracking, Loitering Detection, Shoplifting Activity Detection, Visitor Management & Unknown-Person Alerts
 - **People Analytics** — Total Visitor Count, Unique Visitor Detection, Repeated Visitor Detection, Gender Analytics
 - **Workforce** — Designated Person Presence or Absence
 - **Safety** — Helmet & Mask Detection
@@ -300,13 +321,15 @@ src/
     JeztDemo.tsx         app shell, top bar, responsive sidebar drawer, popovers
     AppSidebar.tsx       animated logo, working capabilities, alert dots, Later list, processing card
     AnimatedJeztLogo.tsx inline vector logo with the looping wake-up intro animation (Web Animations API)
-    CameraCard.tsx       live header, feed-mode tabs, ROI / seat / polygon toolbars, face capture click, blacklist + alert HUDs
-    InsightCards.tsx     detections, events, classes, regions, people, blacklist, captured faces, photo search, attendance + chart, seats, waiting, intrusion, staff, counts, active mode, processing
+    CameraCard.tsx       live header, feed-mode tabs, ROI / seat / missing-object / polygon toolbars, face capture click, blacklist + alert HUDs, crowd + missing object HUDs
+    InsightCards.tsx     detections, events, classes, regions, people, blacklist, captured faces, photo search, attendance + chart, seats, waiting, crowd limit, missing object, intrusion, staff, counts, active mode, processing
   hooks/
-    useVisionDemo.ts     camera, detection, classes, modes, ROI, seats, tracking, face-api.js matching, capture gallery, polygons, timers, health, heat
+    useVisionDemo.ts     camera, detection, classes, modes, ROI, seats, tracking, face-api.js matching, capture gallery, polygons, timers, crowd limit + heat, missing object watch, health, heat
   lib/
-    detection.ts         canvas overlays, count boxes, blur / pixelate / empty, ROI, polygon areas, seat zones, person timer chips, face labels
+    detection.ts         canvas overlays, count boxes, blur / pixelate / empty, ROI, polygon areas, seat zones, missing object box, person timer chips, face labels
     tracker.ts           motion tracker (two-stage association, Hungarian assignment, miss buffer)
+    crowd.ts             crowd limit range, presets and alert text helpers
+    missingObject.ts     object reference patch capture, display→source mapping, zero-mean luminance difference, match score, thumbnails
     faceRecognition.ts   face-api.js loader/session, padded multi-pass photo detection, 128-D descriptors, distance/accuracy, face thumbnails
     headDetector.ts      ONNX Runtime Web + tinylens head detector (640x640 input, 300 queries, score filter)
     waiting.ts           wait clock and language formatting, person/head snapshot capture
@@ -336,9 +359,9 @@ The favicon in `src/app/icon.png` is derived from the supplied JEZT mark.
 - The top-bar link and page metadata use **jezt.in** (`https://jezt.in`).
 - Styling lives in `src/app/globals.css` as reusable classes: `.glass-backdrop`, `.glass-shell`, `.glass-rail`, `.glass-card`, `.glass-chip`, `.glass-dark-scope` and the `.glass-ui` pill rules.
 - A **dynamic feature guide** panel sits above the dashboard. For the active capability it shows the group (Feed / Detections / Face Recognition), an action headline and a short description of what that page demonstrates and how to use it (content in `src/lib/guide.ts`). Every time you switch capability the panel replays a brand-purple glow, a light sweep and a pulsing icon so the guide is easy to notice.
-- The left rail groups capabilities into **Feed** (Live Feed, Camera Health), **Detections** (Object Detection, Face Detection, ROI Detection, Heat Map, Seat Occupancy, Person Waiting, Head Count, Intrusion, Staff Missing), **Face Recognition** (Face Recognition, Blacklist, DeepSORT Tracking, Attendance) and **Later** (planned items). Search filters within the groups and hides empty ones. The capability rail is a drawer below 1024px and a floating glass rail above it.
+- The left rail groups capabilities into **Feed** (Live Feed, Camera Health), **Detections** (Object Detection, Face Detection, ROI Detection, Heat Map, Seat Occupancy, Person Waiting, Head Count, Crowd Detection, Missing Object, Intrusion, Staff Missing), **Face Recognition** (Face Recognition, Blacklist, DeepSORT Tracking, Attendance) and **Later** (33 planned capabilities from the JEZT Eye Pro v2 catalogue, with a count badge). Search filters within the groups and hides empty ones. The capability rail is a drawer below 1024px and a floating glass rail above it.
 - Typography: Sora for the wordmark, IBM Plex Sans for interface text, JetBrains Mono for timecode and event timestamps.
-- Object and face detection confidence scores are intentionally not shown. The only percentages are the face-recognition **match accuracy** requested for uploaded photos (Face Recognition and Blacklist).
+- Object and face detection confidence scores are intentionally not shown. The only percentages are the face-recognition **match accuracy** requested for uploaded photos (Face Recognition and Blacklist) and the Missing Object **template match** score of the marked box.
 - Object overlays use green boxes and labels; Face overlays use blue boxes and labels with red landmark dots, turning red for blacklisted matches; polygon areas use amber, green and red outlines.
 - A tiny proprietary notice appears at the bottom of the sidebar and as a footer under the dashboard: `© JEZT Technologies · Proprietary demo · Do not copy or reuse`. Every source file in `src/` and `next.config.ts` starts with a proprietary header comment.
 

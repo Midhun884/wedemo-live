@@ -18,7 +18,9 @@ export type FeatureId =
   | "blacklist"
   | "intrusion"
   | "staff"
-  | "attendance";
+  | "attendance"
+  | "crowd"
+  | "missing";
 export type ModelId = "object" | "face" | "head";
 export type DetectionKind = "object" | "face";
 export type RoiModel = "object" | "face";
@@ -83,6 +85,16 @@ export const FEATURES: readonly FeatureMeta[] = [
     detectionLabel: "Head Count",
   },
   {
+    id: "crowd",
+    name: "Crowd Detection",
+    detectionLabel: "Crowd Detection",
+  },
+  {
+    id: "missing",
+    name: "Missing Object",
+    detectionLabel: "Missing Object",
+  },
+  {
     id: "intrusion",
     name: "Intrusion",
     detectionLabel: "Intrusion",
@@ -141,6 +153,8 @@ export const FEATURE_GROUPS: readonly FeatureGroupMeta[] = [
       "seat",
       "waiting",
       "headcount",
+      "crowd",
+      "missing",
       "intrusion",
       "staff",
     ],
@@ -273,9 +287,7 @@ export type PlannedIcon =
   | "hourglass"
   | "prohibit"
   | "walk"
-  | "usersFour"
   | "shoppingBag"
-  | "package"
   | "identificationCard"
   | "visitors"
   | "userPlus"
@@ -323,9 +335,7 @@ export const PLANNED_FEATURES: readonly PlannedFeature[] = [
   { name: "Overstay Detection", icon: "hourglass" },
   { name: "Unauthorised Person Detection & Tracking", icon: "prohibit" },
   { name: "Loitering Detection", icon: "walk" },
-  { name: "Multiple-Person Detection", icon: "usersFour" },
   { name: "Shoplifting Activity Detection", icon: "shoppingBag" },
-  { name: "Missing Object Detection", icon: "package" },
   { name: "Visitor Management & Unknown-Person Alerts", icon: "identificationCard" },
   // People Analytics
   { name: "Total Visitor Count", icon: "visitors" },
@@ -369,7 +379,7 @@ export function modelIdForFeature(
   id: FeatureId,
   roiModel: RoiModel = "object",
 ): ModelId {
-  if (id === "waiting" || id === "headcount") return "head";
+  if (id === "waiting" || id === "headcount" || id === "crowd") return "head";
   if (
     id === "face" ||
     id === "facerec" ||
@@ -414,7 +424,7 @@ export function kindForFeature(
   id: FeatureId,
   roiModel: RoiModel = "object",
 ): DetectionKind | null {
-  if (id === "live" || id === "health") return null;
+  if (id === "live" || id === "health" || id === "missing") return null;
   if (id === "roi") return roiModel === "face" ? "face" : "object";
   if (
     id === "face" ||

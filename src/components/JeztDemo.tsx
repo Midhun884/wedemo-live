@@ -43,10 +43,12 @@ import {
   CapturedFacesCard,
   CaptureSearchCard,
   ClassesCard,
+  CrowdCard,
   FrameCountCard,
   HealthStatusCard,
   IntrusionCard,
   LiveDetectionsCard,
+  MissingObjectCard,
   ModelEngineCard,
   PeopleCard,
   RecentEventsCard,
@@ -125,6 +127,18 @@ export function JeztDemo() {
     endSeatDraft,
     cancelSeatDraft,
     waiters,
+    crowdLimit,
+    setCrowdLimit,
+    crowdStatus,
+    missingArea,
+    missingStatus,
+    missingDrawing,
+    toggleMissingDrawing,
+    clearMissingObject,
+    beginMissingDraft,
+    updateMissingDraft,
+    endMissingDraft,
+    cancelMissingDraft,
     intrusionAreas,
     removeIntrusionArea,
     intrusionAlerts,
@@ -172,6 +186,8 @@ export function JeztDemo() {
             activeFeature === "seat" ||
             activeFeature === "waiting" ||
             activeFeature === "headcount" ||
+            activeFeature === "crowd" ||
+            activeFeature === "missing" ||
             activeFeature === "blacklist" ||
             activeFeature === "deepsort" ||
             activeFeature === "intrusion" ||
@@ -297,6 +313,8 @@ export function JeztDemo() {
           blacklistAlert={blacklistAlerts.length > 0}
           intrusionAlert={intrusionAlerts.length > 0}
           staffAlert={staffStatus.alert}
+          crowdAlert={crowdStatus.alert}
+          missingAlert={missingStatus.status === "missing"}
           cameraMode={cameraMode}
           stats={stats}
           paused={paused}
@@ -652,6 +670,15 @@ export function JeztDemo() {
                 updateRoiDraft={updateRoiDraft}
                 endRoiDraft={endRoiDraft}
                 cancelRoiDraft={cancelRoiDraft}
+                crowdStatus={crowdStatus}
+                missingStatus={missingStatus}
+                missingDrawing={missingDrawing}
+                onToggleMissingDrawing={toggleMissingDrawing}
+                onClearMissingObject={clearMissingObject}
+                beginMissingDraft={beginMissingDraft}
+                updateMissingDraft={updateMissingDraft}
+                endMissingDraft={endMissingDraft}
+                cancelMissingDraft={cancelMissingDraft}
                 stageRef={stageRef}
                 videoRef={videoRef}
                 canvasRef={canvasRef}
@@ -694,6 +721,8 @@ export function JeztDemo() {
                     registeredPeople={registeredPeople}
                     attendanceRows={attendanceRows}
                     streamInfo={streamInfo}
+                    crowdStatus={crowdStatus}
+                    missingStatus={missingStatus}
                   />
                 </div>
                 <RecentEventsCard events={events} />
@@ -830,6 +859,28 @@ export function JeztDemo() {
                     />
                   </div>
                 ) : null}
+                {activeFeature === "crowd" ? (
+                  <div className="sm:col-span-2 xl:col-span-1">
+                    <CrowdCard
+                      limit={crowdLimit}
+                      status={crowdStatus}
+                      cameraMode={cameraMode}
+                      paused={paused}
+                      onSetLimit={setCrowdLimit}
+                    />
+                  </div>
+                ) : null}
+                {activeFeature === "missing" ? (
+                  <div className="sm:col-span-2 xl:col-span-1">
+                    <MissingObjectCard
+                      status={missingStatus}
+                      area={missingArea}
+                      cameraMode={cameraMode}
+                      paused={paused}
+                      onClear={clearMissingObject}
+                    />
+                  </div>
+                ) : null}
               </div>
             </div>
 
@@ -867,6 +918,8 @@ export function JeztDemo() {
                   staffStatus={staffStatus}
                   activeRecognitions={activeRecognitions}
                   attendanceRows={attendanceRows}
+                  crowdStatus={crowdStatus}
+                  missingStatus={missingStatus}
                 />
               </div>
               {activeFeature === "health" ? (

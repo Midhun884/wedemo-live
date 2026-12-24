@@ -79,6 +79,16 @@ export const FEATURE_GUIDES: Record<FeatureId, FeatureGuide> = {
     description:
       "Add several people photos at once, then Attendance logs automatic check-ins and check-outs from the live feed. Each person shows their photo, first seen, last seen, time inside and a presence percentage chart.",
   },
+  crowd: {
+    headline: "Spot crowds before they build",
+    description:
+      "Heads are detected and counted in every frame. Set the crowd limit in the Crowd card — the feed raises a red alert as soon as more people than the limit are in frame, and a live heat map highlights the spots where heads cluster.",
+  },
+  missing: {
+    headline: "Watch a marked object disappear",
+    description:
+      "Keep the camera steady first, then drag a box around the object you want to watch. Leave the box clear: the moment the object is removed from the marked box, a red Missing Object alert fires on the feed. Re-mark the object if you move the camera.",
+  },
   intrusion: {
     headline: "Watch areas for intruders",
     description:
