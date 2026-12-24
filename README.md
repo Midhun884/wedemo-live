@@ -215,9 +215,18 @@ Both sections detect **heads** with the `tinylens/head-detector-small` int8 ONNX
 
 ## Planned capabilities
 
-The left rail lists the remaining capabilities under **Later**. They are visibly disabled and are not wired to detection yet:
+The left rail lists the remaining capabilities under **Later** (with a live count badge). They are visibly disabled and are not wired to detection yet. The list mirrors the full **JEZT Eye Pro v2** feature catalogue at `https://jezt.in/products/jezt-eye-pro-v2` (34 AI-powered features plus the additional solutions and monitoring assistant), minus the ones already working in this demo (Live Feed, Person Waiting, Seat Occupancy, Intrusion, Staff Missing, Attendance, DeepSORT Tracking, Heat Map, Face Detection, Head Count, Camera Health):
 
-Loitering, Multiple Person, Missing Object, Visitor Count, Heat Maps, Helmet & Mask.
+- **Queue & Service** — Queue Management, Interaction Detection, Visitor Waiting Detection
+- **Security** — Unattended Object Detection, Overstay Detection, Unauthorised Person Detection & Tracking, Loitering Detection, Multiple-Person Detection, Shoplifting Activity Detection, Missing Object Detection, Visitor Management & Unknown-Person Alerts
+- **People Analytics** — Total Visitor Count, Unique Visitor Detection, Repeated Visitor Detection, Gender Analytics
+- **Workforce** — Designated Person Presence or Absence
+- **Safety** — Helmet & Mask Detection
+- **System Health** — Lights-Out Detection
+- **Operations** — Box Counting
+- **Education** — Teacher Idle Detection, Disorderly Classroom Detection, Teacher Seat-Absence Detection, Teacher Immobility Detection
+- **Additional solutions** — Fast Movement, Falling / Sleeping Detection, Congestion Monitoring, Cash Transfer & Marked-Object Handling, Vehicle Tracking & Number Plate Recognition, Weighbridge AI Upgrade, Centralised Monitoring, Ticketing System & Incident Dashboard, Face Recognition & Historical Search, PPE — All Kinds, Disordered Environment
+- **Assistant** — AI Monitoring Assistant
 
 ## Privacy
 

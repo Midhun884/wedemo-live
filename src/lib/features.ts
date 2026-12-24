@@ -266,33 +266,99 @@ export const ALL_CLASS_LABELS: readonly string[] = CLASS_OPTIONS.map(
 );
 
 export type PlannedIcon =
-  | "timer"
-  | "armchair"
-  | "walk"
-  | "usersThree"
-  | "shield"
-  | "package"
-  | "visitors"
-  | "waveform"
-  | "usersFour"
-  | "userMinus"
-  | "calendar"
-  | "path"
+  | "queue"
+  | "chatsCircle"
+  | "clockCountdown"
+  | "briefcase"
+  | "hourglass"
   | "prohibit"
-  | "hardHat";
+  | "walk"
+  | "usersFour"
+  | "shoppingBag"
+  | "package"
+  | "identificationCard"
+  | "visitors"
+  | "userPlus"
+  | "repeat"
+  | "chartBar"
+  | "userCheck"
+  | "hardHat"
+  | "lightbulb"
+  | "cube"
+  | "chalkboardTeacher"
+  | "student"
+  | "armchair"
+  | "personSimple"
+  | "lightning"
+  | "siren"
+  | "trafficCone"
+  | "money"
+  | "car"
+  | "scales"
+  | "monitor"
+  | "ticket"
+  | "magnifyingGlass"
+  | "shieldCheck"
+  | "wind"
+  | "robot";
 
 export interface PlannedFeature {
   name: string;
   icon: PlannedIcon;
 }
 
-/** Capabilities shown in the rail for the next phases. They stay disabled for now. */
+/**
+ * Capabilities shown in the rail for the next phases. They stay disabled for
+ * now. The catalogue mirrors the features on jezt.in/products/jezt-eye-pro-v2
+ * that are not already working in this demo (implemented ones live in the
+ * Feed, Detections and Face Recognition groups above).
+ */
 export const PLANNED_FEATURES: readonly PlannedFeature[] = [
-  { name: "Loitering", icon: "walk" },
-  { name: "Multiple Person", icon: "usersThree" },
-  { name: "Missing Object", icon: "package" },
-  { name: "Visitor Count", icon: "visitors" },
-  { name: "Helmet & Mask", icon: "hardHat" },
+  // Queue & Service
+  { name: "Queue Management", icon: "queue" },
+  { name: "Interaction Detection", icon: "chatsCircle" },
+  { name: "Visitor Waiting Detection", icon: "clockCountdown" },
+  // Security
+  { name: "Unattended Object Detection", icon: "briefcase" },
+  { name: "Overstay Detection", icon: "hourglass" },
+  { name: "Unauthorised Person Detection & Tracking", icon: "prohibit" },
+  { name: "Loitering Detection", icon: "walk" },
+  { name: "Multiple-Person Detection", icon: "usersFour" },
+  { name: "Shoplifting Activity Detection", icon: "shoppingBag" },
+  { name: "Missing Object Detection", icon: "package" },
+  { name: "Visitor Management & Unknown-Person Alerts", icon: "identificationCard" },
+  // People Analytics
+  { name: "Total Visitor Count", icon: "visitors" },
+  { name: "Unique Visitor Detection", icon: "userPlus" },
+  { name: "Repeated Visitor Detection", icon: "repeat" },
+  { name: "Gender Analytics", icon: "chartBar" },
+  // Workforce
+  { name: "Designated Person Presence or Absence", icon: "userCheck" },
+  // Safety
+  { name: "Helmet & Mask Detection", icon: "hardHat" },
+  // System Health
+  { name: "Lights-Out Detection", icon: "lightbulb" },
+  // Operations
+  { name: "Box Counting", icon: "cube" },
+  // Education
+  { name: "Teacher Idle Detection", icon: "chalkboardTeacher" },
+  { name: "Disorderly Classroom Detection", icon: "student" },
+  { name: "Teacher Seat-Absence Detection", icon: "armchair" },
+  { name: "Teacher Immobility Detection", icon: "personSimple" },
+  // Additional solutions
+  { name: "Fast Movement", icon: "lightning" },
+  { name: "Falling / Sleeping Detection", icon: "siren" },
+  { name: "Congestion Monitoring", icon: "trafficCone" },
+  { name: "Cash Transfer & Marked-Object Handling", icon: "money" },
+  { name: "Vehicle Tracking & Number Plate Recognition", icon: "car" },
+  { name: "Weighbridge AI Upgrade", icon: "scales" },
+  { name: "Centralised Monitoring", icon: "monitor" },
+  { name: "Ticketing System & Incident Dashboard", icon: "ticket" },
+  { name: "Face Recognition & Historical Search", icon: "magnifyingGlass" },
+  { name: "PPE — All Kinds", icon: "shieldCheck" },
+  { name: "Disordered Environment", icon: "wind" },
+  // Assistant
+  { name: "AI Monitoring Assistant", icon: "robot" },
 ] as const;
 
 export function getFeature(id: FeatureId): FeatureMeta {
