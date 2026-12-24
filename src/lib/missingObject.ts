@@ -43,7 +43,14 @@ export interface MissingReference {
   patch: ObjectPatch;
   /** Small JPEG data URL of the marked box, shown in the card. */
   thumbnail: string | null;
+  /** Transparent 64×64 canvas with the reference edges of the marked object. */
+  edges: HTMLCanvasElement | null;
 }
+
+/** Resolution of the edge outline captured for the marked object. */
+export const OBJECT_EDGE_SIZE = 64;
+/** Keep the strongest ~18% of gradients, but never weaker than this. */
+const OBJECT_EDGE_MIN_GRADIENT = 0.08;
 
 /** Convert RGBA pixels into a zero-mean luminance patch. */
 export function createObjectPatch(pixels: Uint8ClampedArray): ObjectPatch {
@@ -138,6 +145,109 @@ let patchCanvas: HTMLCanvasElement | null = null;
 let patchContext: CanvasRenderingContext2D | null = null;
 let thumbCanvas: HTMLCanvasElement | null = null;
 let thumbContext: CanvasRenderingContext2D | null = null;
+let edgeSampleCanvas: HTMLCanvasElement | null = null;
+let edgeSampleContext: CanvasRenderingContext2D | null = null;
+
+function getEdgeSampleContext(): CanvasRenderingContext2D | null {
+  if (!edgeSampleCanvas) {
+    edgeSampleCanvas = document.createElement("canvas");
+    edgeSampleCanvas.width = OBJECT_EDGE_SIZE;
+    edgeSampleCanvas.height = OBJECT_EDGE_SIZE;
+    edgeSampleContext = edgeSampleCanvas.getContext("2d", {
+      willReadFrequently: true,
+    });
+  }
+  return edgeSampleContext;
+}
+
+/**
+ * Capture the strongest edges (Sobel gradient magnitude) inside the marked box
+ * as a transparent 64×64 canvas. The Missing Object overlay draws this outline
+ * back inside the marked box, so the edges of the marked object are visible on
+ * the live feed while it is being watched.
+ */
+function buildEdgeCanvas(
+  video: HTMLVideoElement,
+  rect: SourceRect,
+): HTMLCanvasElement | null {
+  const sample = getEdgeSampleContext();
+  if (!sample) return null;
+  const size = OBJECT_EDGE_SIZE;
+  sample.clearRect(0, 0, size, size);
+  sample.drawImage(
+    video,
+    rect.sx,
+    rect.sy,
+    rect.sw,
+    rect.sh,
+    0,
+    0,
+    size,
+    size,
+  );
+  const pixels = sample.getImageData(0, 0, size, size).data;
+  const gray = new Float32Array(size * size);
+  for (let index = 0, pixel = 0; index < pixels.length; index += 4, pixel += 1) {
+    gray[pixel] =
+      (0.299 * pixels[index] +
+        0.587 * pixels[index + 1] +
+        0.114 * pixels[index + 2]) /
+      255;
+  }
+
+  const magnitude = new Float32Array(size * size);
+  const interior: number[] = [];
+  for (let y = 1; y < size - 1; y += 1) {
+    for (let x = 1; x < size - 1; x += 1) {
+      const i = y * size + x;
+      const gx =
+        -gray[i - size - 1] -
+        2 * gray[i - 1] -
+        gray[i + size - 1] +
+        gray[i - size + 1] +
+        2 * gray[i + 1] +
+        gray[i + size + 1];
+      const gy =
+        -gray[i - size - 1] -
+        2 * gray[i - size] -
+        gray[i - size + 1] +
+        gray[i + size - 1] +
+        2 * gray[i + size] +
+        gray[i + size + 1];
+      const value = Math.sqrt(gx * gx + gy * gy) / 4;
+      magnitude[i] = value;
+      interior.push(value);
+    }
+  }
+  if (interior.length === 0) return null;
+  const sorted = interior.slice().sort((a, b) => a - b);
+  const percentile = sorted[Math.floor(sorted.length * 0.82)] ?? 0;
+  const threshold = Math.max(OBJECT_EDGE_MIN_GRADIENT, percentile);
+
+  const edgeCanvas = document.createElement("canvas");
+  edgeCanvas.width = size;
+  edgeCanvas.height = size;
+  const edgeContext = edgeCanvas.getContext("2d");
+  if (!edgeContext) return null;
+  const image = edgeContext.createImageData(size, size);
+  const output = image.data;
+  let edges = 0;
+  for (let y = 1; y < size - 1; y += 1) {
+    for (let x = 1; x < size - 1; x += 1) {
+      const i = y * size + x;
+      if (magnitude[i] < threshold) continue;
+      const offset = i * 4;
+      output[offset] = 214;
+      output[offset + 1] = 250;
+      output[offset + 2] = 184;
+      output[offset + 3] = 240;
+      edges += 1;
+    }
+  }
+  if (edges === 0) return null;
+  edgeContext.putImageData(image, 0, 0);
+  return edgeCanvas;
+}
 
 function getPatchContext(): CanvasRenderingContext2D | null {
   if (!patchCanvas) {
@@ -240,7 +350,11 @@ export function captureObjectReference(
   if (!rect) return null;
   const patch = samplePatch(video, rect);
   if (!patch) return null;
-  return { patch, thumbnail: captureThumbnail(video, rect) };
+  return {
+    patch,
+    thumbnail: captureThumbnail(video, rect),
+    edges: buildEdgeCanvas(video, rect),
+  };
 }
 
 /** Grab the current contents of the marked box for comparison. */

@@ -34,6 +34,7 @@ import {
   type ModelStatus,
   type StreamInfo,
 } from "@/hooks/useVisionDemo";
+import { CROWD_HEAT_MIN_PEOPLE } from "@/lib/crowd";
 import { RESOLUTION_TIERS, classifyResolution } from "@/lib/resolution";
 import {
   FACE_MODES,
@@ -826,18 +827,26 @@ export function CameraCard({
                   {crowdStatus.count} in frame · Limit {crowdStatus.limit}
                 </div>
               )}
-              <div className="pointer-events-none absolute bottom-3 left-3 z-20 inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[18px] bg-[#0B0D14]/70 px-2.5 py-2 font-mono text-[10.5px] uppercase leading-none tracking-[0.08em] text-white/90">
-                <span>Few</span>
-                <span
-                  aria-hidden="true"
-                  className="h-1.5 w-24 rounded-full bg-[linear-gradient(90deg,#2563EB_0%,#22C55E_28%,#FACC15_52%,#F97316_74%,#EF4444_100%)]"
-                />
-                <span>Many people</span>
-                <span aria-hidden="true" className="text-white/35">
-                  ·
-                </span>
-                <span>Heat map</span>
-              </div>
+              {crowdStatus.count > CROWD_HEAT_MIN_PEOPLE ? (
+                <div className="pointer-events-none absolute bottom-3 left-3 z-20 inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[18px] bg-[#0B0D14]/70 px-2.5 py-2 font-mono text-[10.5px] uppercase leading-none tracking-[0.08em] text-white/90">
+                  <span>Few</span>
+                  <span
+                    aria-hidden="true"
+                    className="h-1.5 w-24 rounded-full bg-[linear-gradient(90deg,#2563EB_0%,#22C55E_28%,#FACC15_52%,#F97316_74%,#EF4444_100%)]"
+                  />
+                  <span>Many people</span>
+                  <span aria-hidden="true" className="text-white/35">
+                    ·
+                  </span>
+                  <span>Heat map</span>
+                </div>
+              ) : (
+                <div className="pointer-events-none absolute bottom-3 left-3 z-20 inline-flex items-center gap-2 rounded-[18px] bg-[#0B0D14]/70 px-2.5 py-2 font-mono text-[10.5px] uppercase leading-none tracking-[0.08em] text-white/80">
+                  <span>
+                    Heat map on above {CROWD_HEAT_MIN_PEOPLE} people
+                  </span>
+                </div>
+              )}
             </>
           ) : null}
 

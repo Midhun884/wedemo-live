@@ -1171,6 +1171,7 @@ export function drawMissingObjectOverlay(
   canvasHeight: number,
   area: RoiRect | null,
   draft: RoiRect | null,
+  edges: HTMLCanvasElement | null,
   alert: boolean,
 ) {
   if (draft) {
@@ -1201,6 +1202,24 @@ export function drawMissingObjectOverlay(
       ? "rgba(229, 72, 77, 0.14)"
       : "rgba(107, 198, 59, 0.09)";
     context.fill();
+
+    // Outline the strongest edges captured from the marked object (reference
+    // edge map). It is hidden while the object is reported missing so the red
+    // alert box is unambiguous.
+    if (edges && !alert && w > 16 && h > 16) {
+      context.save();
+      roundedRectPath(context, x + 3, y + 3, w - 6, h - 6, 10);
+      context.clip();
+      context.globalAlpha = 0.92;
+      context.imageSmoothingEnabled = true;
+      context.shadowColor = "rgba(8, 12, 6, 0.65)";
+      context.shadowBlur = 4;
+      context.shadowOffsetX = 0;
+      context.shadowOffsetY = 0;
+      context.drawImage(edges, x, y, w, h);
+      context.restore();
+    }
+
     context.strokeStyle = alert ? SEAT_ALERT_RED : BOX_GREEN;
     context.lineWidth = alert ? 2.5 : 2;
     context.lineJoin = "round";

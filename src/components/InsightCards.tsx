@@ -47,7 +47,12 @@ import type {
   WaiterInfo,
 } from "@/hooks/useVisionDemo";
 import { formatSeconds, type SeatRuleMode } from "@/lib/seat";
-import { CROWD_MAX_LIMIT, CROWD_MIN_LIMIT, CROWD_PRESETS } from "@/lib/crowd";
+import {
+  CROWD_HEAT_MIN_PEOPLE,
+  CROWD_MAX_LIMIT,
+  CROWD_MIN_LIMIT,
+  CROWD_PRESETS,
+} from "@/lib/crowd";
 import type { RoiRect } from "@/lib/detection";
 import { formatTrackId } from "@/lib/tracker";
 import { RESOLUTION_TIERS, classifyResolution } from "@/lib/resolution";
@@ -1774,8 +1779,11 @@ export function CrowdCard({
           <span>Many people</span>
         </div>
         <p className="mt-2 text-[12px] leading-relaxed text-[#8a8a93]">
-          A live heat map overlays the feed, highlighting the places where heads
-          cluster.
+          The live heat map appears only when more than {CROWD_HEAT_MIN_PEOPLE}{" "}
+          people are in frame, highlighting the places where heads cluster.
+          {canSee && status.count <= CROWD_HEAT_MIN_PEOPLE
+            ? ` It is off right now at ${status.count} ${status.count === 1 ? "person" : "people"}.`
+            : ""}
         </p>
       </div>
     </section>
@@ -1902,7 +1910,9 @@ export function MissingObjectCard({
 
       <p className="mt-3 text-[12px] leading-relaxed text-[#8a8a93]">
         The marked box is compared with its reference photo several times a
-        second. If you move the camera, clear the object and mark it again.
+        second, and the marked object&apos;s edges are outlined on the feed
+        while it is watched. If you move the camera, clear the object and mark
+        it again.
       </p>
     </section>
   );
@@ -3342,7 +3352,7 @@ export function ActiveModeCard({
   } else if (activeFeature === "missing") {
     title = "Missing object watch";
     description =
-      "Keep the camera stable and drag a box around the object, then leave the box clear. The moment the object is removed from the marked box, a red alert fires.";
+      "Keep the camera stable and drag a box around the object, then leave the box clear. Its edges are outlined on the feed while watched; the moment the object is removed, a red alert fires.";
   } else if (activeFeature === "attendance") {
     title = "Attendance";
     description =
@@ -3561,7 +3571,7 @@ export function ModelEngineCard({
   } else if (activeFeature === "missing") {
     rows = [
       "View comparison heuristics",
-      "Template match per frame",
+      "Template match + edge outline",
       "Missing object alerts",
       "Runs locally in this browser",
     ];

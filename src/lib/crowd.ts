@@ -7,6 +7,9 @@ export const CROWD_DEFAULT_LIMIT = 3;
 export const CROWD_MIN_LIMIT = 1;
 export const CROWD_MAX_LIMIT = 50;
 
+/** The crowd heat map only appears once more people than this are in frame. */
+export const CROWD_HEAT_MIN_PEOPLE = 2;
+
 export const CROWD_PRESETS: readonly number[] = [3, 5, 10, 20];
 
 /** Keep the crowd limit a whole number inside the supported range. */

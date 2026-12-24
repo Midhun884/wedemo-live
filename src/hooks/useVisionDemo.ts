@@ -75,6 +75,7 @@ import {
 import { createHeadSession, type HeadSession } from "@/lib/headDetector";
 import {
   CROWD_DEFAULT_LIMIT,
+  CROWD_HEAT_MIN_PEOPLE,
   clampCrowdLimit,
   crowdAlertText,
 } from "@/lib/crowd";
@@ -385,6 +386,7 @@ export interface MissingObjectStatus {
 interface MissingRuntime {
   reference: ObjectPatch | null;
   thumbnail: string | null;
+  edges: HTMLCanvasElement | null;
   matchPercent: number;
   alert: boolean;
   missingSinceMs: number | null;
@@ -833,6 +835,7 @@ export function useVisionDemo(): VisionDemoController {
   const missingRuntimeRef = useRef<MissingRuntime>({
     reference: null,
     thumbnail: null,
+    edges: null,
     matchPercent: 100,
     alert: false,
     missingSinceMs: null,
@@ -975,6 +978,7 @@ export function useVisionDemo(): VisionDemoController {
     missingRuntimeRef.current = {
       reference: null,
       thumbnail: null,
+      edges: null,
       matchPercent: 100,
       alert: false,
       missingSinceMs: null,
@@ -1870,6 +1874,7 @@ export function useVisionDemo(): VisionDemoController {
     missingRuntimeRef.current = {
       reference: reference.patch,
       thumbnail: reference.thumbnail,
+      edges: reference.edges,
       matchPercent: 100,
       alert: false,
       missingSinceMs: null,
@@ -3313,6 +3318,7 @@ export function useVisionDemo(): VisionDemoController {
           size.height,
           missingAreaRef.current,
           missingDraftRef.current,
+          missingRuntimeRef.current.edges,
           missingRuntimeRef.current.alert,
         );
       }
@@ -3798,25 +3804,30 @@ export function useVisionDemo(): VisionDemoController {
       const alert = count > limit;
 
       // Rebuild the crowd density heat map fresh from the current head
-      // positions on every head result, so clusters light up where people are.
-      const size = canvasSizeRef.current;
-      const points: Array<{ x: number; y: number }> = [];
-      if (size.width > 0 && size.height > 0) {
-        for (const detection of tracked) {
-          const bbox = detection.boundingBox;
-          if (!bbox) continue;
-          const center = detectionCenterInDisplay(
-            bbox,
-            size.width,
-            size.height,
-            video.videoWidth,
-            video.videoHeight,
-            mirrorCameraRef.current,
-          );
-          points.push({ x: center.x, y: center.y });
+      // positions on every head result, so clusters light up where people
+      // gather. The heat map only appears once more than 2 people are in frame.
+      if (count > CROWD_HEAT_MIN_PEOPLE) {
+        const size = canvasSizeRef.current;
+        const points: Array<{ x: number; y: number }> = [];
+        if (size.width > 0 && size.height > 0) {
+          for (const detection of tracked) {
+            const bbox = detection.boundingBox;
+            if (!bbox) continue;
+            const center = detectionCenterInDisplay(
+              bbox,
+              size.width,
+              size.height,
+              video.videoWidth,
+              video.videoHeight,
+              mirrorCameraRef.current,
+            );
+            points.push({ x: center.x, y: center.y });
+          }
         }
+        fillCrowdHeat(crowdHeatGridRef.current, points);
+      } else {
+        crowdHeatGridRef.current.fill(0);
       }
-      fillCrowdHeat(crowdHeatGridRef.current, points);
 
       crowdCountRef.current = count;
       if (alert !== crowdAlertRef.current) {
